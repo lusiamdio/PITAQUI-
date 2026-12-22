@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +57,7 @@ import com.example.ui.screens.CorporatePortalScreen
 import com.example.ui.screens.DailyDishScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LegalDocsScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
@@ -64,6 +67,8 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.ui.theme.PitaquiTheme
 import com.example.ui.viewmodel.PitaquiViewModel
+import com.example.util.CurrencyCode
+import com.example.util.LocalAppCurrency
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -108,6 +113,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val aiError by viewModel.aiError.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val activeAdminRole by viewModel.activeAdminRole.collectAsStateWithLifecycle()
+    val cloudUsers by viewModel.cloudUsers.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener {
@@ -143,6 +149,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
 
     PitaquiTheme(darkTheme = profile.darkMode) {
+        CompositionLocalProvider(LocalAppCurrency provides CurrencyCode.fromRaw(profile.currency)) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -155,6 +162,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                     ) {
                         pitaquiBottomDestinations.forEach { dest ->
                             val selected = currentRoute == dest.route
+                            val navLabel = stringResource(dest.labelRes)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
@@ -169,12 +177,12 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
+                                        contentDescription = navLabel
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = dest.label,
+                                        text = navLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -352,6 +360,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             },
                             onToggleNotificationPrefs = { r, d, p -> viewModel.setNotificationPrefs(r, d, p) },
                             onToggleDarkMode = { viewModel.setDarkMode(it) },
+                            onSelectCurrency = { viewModel.setCurrency(it) },
                             onDeleteAccount = {
                                 signOutFirebase(credentialManager, scope) {
                                     viewModel.deleteAccount {
@@ -374,7 +383,8 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             onOpenAdminDashboard = {
                                 if (viewModel.canAccessAdminDashboard()) navController.navigate(PitaquiRoutes.ADMIN_DASHBOARD)
                             },
-                            onOpenArchitectureDocs = { navController.navigate(PitaquiRoutes.ARCHITECTURE_DOCS) }
+                            onOpenArchitectureDocs = { navController.navigate(PitaquiRoutes.ARCHITECTURE_DOCS) },
+                            onOpenLegalDocs = { navController.navigate(PitaquiRoutes.LEGAL_DOCS) }
                         )
                     }
 
@@ -472,7 +482,9 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 reviews = reviews,
                                 subscriptionConfigs = subscriptionConfigs,
                                 auditLogs = auditLogs,
+                                cloudUsers = cloudUsers,
                                 onChangeRole = { viewModel.setAdminRole(it) },
+                                onUpdateUserRole = { uid, role -> viewModel.updateUserRole(uid, role) },
                                 onApproveRestaurant = { viewModel.approveRestaurant(it) },
                                 onToggleSuspendRestaurant = { viewModel.toggleSuspendRestaurant(it) },
                                 onToggleFlagReview = { viewModel.toggleFlagReview(it) },
@@ -485,8 +497,18 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                     composable(PitaquiRoutes.ARCHITECTURE_DOCS) {
                         ArchitectureDocsScreen(onBack = { navController.popBackStack() })
                     }
+
+                    composable(PitaquiRoutes.LEGAL_DOCS) {
+                        LegalDocsScreen(
+                            consentAccepted = profile.consentAccepted,
+                            isCloudSignedIn = isCloudSignedIn,
+                            onAcceptConsent = { viewModel.acceptConsent() },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
+        }
         }
     }
 }

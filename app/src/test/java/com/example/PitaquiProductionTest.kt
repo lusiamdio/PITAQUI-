@@ -6,6 +6,8 @@ import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
 import com.example.data.repository.AppRole
 import com.example.location.calculateDistanceKm
+import com.example.util.CurrencyCode
+import com.example.util.formatCurrencyAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,9 +64,21 @@ class PitaquiProductionTest {
     }
 
     @Test
+    fun `formatCurrencyAmount formats all supported global currencies`() {
+        assertEquals("4 500 Kz", formatCurrencyAmount(4500, CurrencyCode.AOA))
+        assertEquals("\$1 250", formatCurrencyAmount(1250, CurrencyCode.USD))
+        assertEquals("980 €", formatCurrencyAmount(980, CurrencyCode.EUR))
+        assertEquals("R\$2 000", formatCurrencyAmount(2000, CurrencyCode.BRL))
+        assertEquals("£750", formatCurrencyAmount(750, CurrencyCode.GBP))
+        assertEquals(CurrencyCode.AOA, CurrencyCode.fromRaw("UNKNOWN"))
+        assertEquals(CurrencyCode.USD, CurrencyCode.fromRaw("usd"))
+    }
+
+    @Test
     fun `app metadata and firestore config resources are valid`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("PITAQUI", context.getString(R.string.app_name))
+        assertEquals("Home", context.getString(R.string.nav_home))
         val dbId = context.getString(R.string.firestore_database_id)
         assertTrue("Expected named firestore_database_id", dbId.isNotBlank() && dbId != "(default)")
     }

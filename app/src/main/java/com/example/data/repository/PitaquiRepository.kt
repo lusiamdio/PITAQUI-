@@ -55,6 +55,10 @@ class PitaquiRepository(
 
     suspend fun setDarkMode(enabled: Boolean) = prefs.setDarkMode(enabled)
 
+    suspend fun setCurrency(currencyCode: String) = prefs.setCurrency(currencyCode)
+
+    suspend fun setConsentAccepted(accepted: Boolean) = prefs.setConsentAccepted(accepted)
+
     suspend fun deleteAccount() {
         dao.clearFavorites()
         dao.clearReservations()

@@ -27,6 +27,8 @@ class UserPreferences(private val context: Context) {
         val NOTIFY_DAILY = booleanPreferencesKey("notify_daily")
         val NOTIFY_PROMOS = booleanPreferencesKey("notify_promos")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
+        val CURRENCY = stringPreferencesKey("currency_code")
+        val CONSENT_ACCEPTED = booleanPreferencesKey("consent_accepted")
     }
 
     val profileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -42,7 +44,9 @@ class UserPreferences(private val context: Context) {
             notifyReservations = prefs[Keys.NOTIFY_RESERVATIONS] ?: true,
             notifyDailyDishes = prefs[Keys.NOTIFY_DAILY] ?: true,
             notifyPromotions = prefs[Keys.NOTIFY_PROMOS] ?: true,
-            darkMode = prefs[Keys.DARK_MODE] ?: false
+            darkMode = prefs[Keys.DARK_MODE] ?: false,
+            currency = prefs[Keys.CURRENCY] ?: "AOA",
+            consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false
         )
     }
 
@@ -95,6 +99,14 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setDarkMode(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DARK_MODE] = enabled }
+    }
+
+    suspend fun setCurrency(currencyCode: String) {
+        context.dataStore.edit { it[Keys.CURRENCY] = currencyCode }
+    }
+
+    suspend fun setConsentAccepted(accepted: Boolean) {
+        context.dataStore.edit { it[Keys.CONSENT_ACCEPTED] = accepted }
     }
 
     suspend fun deleteAccount() {

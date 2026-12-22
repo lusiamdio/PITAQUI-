@@ -22,14 +22,18 @@ import com.example.data.model.SubscriptionConfigEntity
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiRepository
 import com.example.data.repository.AppRole
+import com.example.data.repository.CloudCatalogRepository
 import com.example.data.repository.CloudSyncRepository
+import com.example.data.repository.CloudUserProfile
 import com.example.data.repository.GeminiAiRepository
 import com.example.data.repository.PitaquiRepository
 import com.example.location.DeviceCoordinates
 import com.example.location.calculateDistanceKm
+import com.example.util.CurrencyCode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,43 +41,99 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val TAG = "PitaquiViewModel"
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PitaquiViewModel(application: Application) : AndroidViewModel(application) {
     private val db = PitaquiDatabase.getInstance(application)
     private val prefs = UserPreferences(application)
     private val repository = PitaquiRepository(db.pitaquiDao(), prefs)
     private val cloudSync by lazy { CloudSyncRepository(application) }
+    private val cloudCatalog by lazy { CloudCatalogRepository(application) }
     private val aiRepository: AiRepository = GeminiAiRepository()
+
+    private val _currentRole = MutableStateFlow(AppRole.CONSUMER)
+    val currentRole: StateFlow<AppRole> = _currentRole.asStateFlow()
+
+    private val _isCloudSignedIn = MutableStateFlow(false)
+    val isCloudSignedIn: StateFlow<Boolean> = _isCloudSignedIn.asStateFlow()
 
     private val _deviceCoordinates = MutableStateFlow<DeviceCoordinates?>(null)
     val deviceCoordinates: StateFlow<DeviceCoordinates?> = _deviceCoordinates.asStateFlow()
 
+    private val cloudRestaurantsFlow = combine(_currentRole, _isCloudSignedIn) { role, signedIn ->
+        role to signedIn
+    }.flatMapLatest { (role, signedIn) ->
+        when {
+            signedIn && role == AppRole.ADMIN -> cloudCatalog.observeAllRestaurantsForAdmin()
+            signedIn && role == AppRole.BUSINESS -> {
+                val uid = try {
+                    Firebase.auth.currentUser?.uid.orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+                combine(
+                    cloudCatalog.observeApprovedRestaurants(),
+                    cloudCatalog.observeOwnedRestaurants(uid)
+                ) { approved, owned ->
+                    (owned + approved).distinctBy { it.id }
+                }
+            }
+            else -> cloudCatalog.observeApprovedRestaurants()
+        }
+    }
+
     val restaurants: StateFlow<List<RestaurantEntity>> = combine(
         repository.restaurants,
+        cloudRestaurantsFlow,
         _deviceCoordinates
-    ) { list, coords ->
-        if (coords == null) list
-        else list.map { r ->
+    ) { localList, cloudList, coords ->
+        val merged = (cloudList + localList).distinctBy { it.id }
+        if (coords == null) merged
+        else merged.map { r ->
             r.copy(distanceKm = calculateDistanceKm(coords.latitude, coords.longitude, r.latitude, r.longitude))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val menuItems: StateFlow<List<MenuItemEntity>> = repository.menuItems
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val menuItems: StateFlow<List<MenuItemEntity>> = combine(
+        repository.menuItems,
+        cloudCatalog.observeMenuItems()
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val reservations: StateFlow<List<ReservationEntity>> = repository.reservations
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val promotions: StateFlow<List<PromotionEntity>> = repository.promotions
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val promotions: StateFlow<List<PromotionEntity>> = combine(
+        repository.promotions,
+        cloudCatalog.observePromotions()
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val reviews: StateFlow<List<ReviewEntity>> = repository.reviews
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val reviews: StateFlow<List<ReviewEntity>> = combine(
+        repository.reviews,
+        cloudCatalog.observeReviews()
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cloudUsers: StateFlow<List<CloudUserProfile>> = combine(
+        _currentRole,
+        _isCloudSignedIn
+    ) { role, signedIn ->
+        signedIn && role == AppRole.ADMIN
+    }.flatMapLatest { isAdmin ->
+        if (isAdmin) cloudCatalog.observeAllUsersForAdmin()
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favoriteIds: StateFlow<Set<Long>> = repository.favoriteIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
@@ -93,12 +153,6 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     val userProfile: StateFlow<UserProfile> = repository.userProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfile())
 
-    private val _currentRole = MutableStateFlow(AppRole.CONSUMER)
-    val currentRole: StateFlow<AppRole> = _currentRole.asStateFlow()
-
-    private val _isCloudSignedIn = MutableStateFlow(false)
-    val isCloudSignedIn: StateFlow<Boolean> = _isCloudSignedIn.asStateFlow()
-
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -116,7 +170,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
             AiMessage(
                 id = "welcome",
                 isUser = false,
-                text = "Olá! Sou o PITAQUI AI (Gemini). Diga-me o que lhe apetece comer em Luanda, o seu orçamento em Kz ou se procura mesa para hoje.",
+                text = "Olá! Sou o PITAQUI AI (Gemini). Diga-me o que lhe apetece comer, a sua cidade, o seu orçamento ou se procura mesa para hoje.",
                 isPlaceholderResponse = false
             )
         )
@@ -173,8 +227,14 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                     repository.signInProfile(
                         fullName = cloud.fullName.ifBlank { user.displayName ?: "Cliente PITAQUI" },
                         email = cloud.email.ifBlank { user.email ?: "" },
-                        phone = cloud.phone.ifBlank { "+244 " }
+                        phone = cloud.phone.ifBlank { "" }
                     )
+                    if (cloud.currency.isNotBlank()) {
+                        repository.setCurrency(CurrencyCode.fromRaw(cloud.currency).name)
+                    }
+                    if (cloud.apdConsentAt != null) {
+                        repository.setConsentAccepted(true)
+                    }
                 }.onFailure { err ->
                     Log.w(TAG, "Cloud profile sync skipped: ${err.message}")
                     if (cloudSync.isBootstrapAdmin()) {
@@ -280,6 +340,28 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch { repository.setDarkMode(enabled) }
+    }
+
+    fun setCurrency(currency: CurrencyCode) {
+        viewModelScope.launch {
+            repository.setCurrency(currency.name)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateCurrencyPreference(currency.name)
+            }
+            _snackbarMessage.value = "Currency updated to ${currency.displayName}."
+        }
+    }
+
+    fun acceptConsent() {
+        viewModelScope.launch {
+            repository.setConsentAccepted(true)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.recordConsent().onFailure { err ->
+                    Log.w(TAG, "Consent cloud sync failed: ${err.message}")
+                }
+            }
+            _snackbarMessage.value = "Privacy & data consent recorded."
+        }
     }
 
     fun deleteAccount(onComplete: () -> Unit) {
@@ -411,20 +493,46 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun addMenuItem(item: MenuItemEntity) {
         if (!canAccessBusinessPortal()) return
         viewModelScope.launch {
-            repository.addMenuItem(item)
-            _selectedDishPhotoUri.value = null
-            _snackbarMessage.value = if (item.isDailyDish) "Prato do Dia publicado!" else "Prato adicionado ao menu!"
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.createMenuItem(item)
+                    .onSuccess { numId ->
+                        repository.addMenuItem(item.copy(id = numId))
+                        _selectedDishPhotoUri.value = null
+                        _snackbarMessage.value = if (item.isDailyDish) "Prato do Dia publicado na nuvem!" else "Prato publicado no catálogo global!"
+                    }
+                    .onFailure { err ->
+                        _snackbarMessage.value = err.message ?: "Não foi possível publicar o prato na nuvem."
+                    }
+            } else {
+                repository.addMenuItem(item)
+                _selectedDishPhotoUri.value = null
+                _snackbarMessage.value = if (item.isDailyDish) "Prato do Dia guardado localmente!" else "Prato adicionado ao menu local!"
+            }
         }
     }
 
     fun updateMenuItem(item: MenuItemEntity) {
         if (!canAccessBusinessPortal()) return
-        viewModelScope.launch { repository.updateMenuItem(item) }
+        viewModelScope.launch {
+            repository.updateMenuItem(item)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateMenuItem(item).onFailure { err ->
+                    Log.w(TAG, "Menu item cloud update failed: ${err.message}")
+                }
+            }
+        }
     }
 
     fun deleteMenuItem(item: MenuItemEntity) {
         if (!canAccessBusinessPortal()) return
         viewModelScope.launch {
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.deleteMenuItem(item.id)
+                    .onFailure { err ->
+                        _snackbarMessage.value = err.message ?: "Erro ao remover prato da nuvem."
+                        return@launch
+                    }
+            }
             repository.deleteMenuItem(item)
             _snackbarMessage.value = "Prato removido."
         }
@@ -433,16 +541,38 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun addPromotion(promo: PromotionEntity) {
         if (!canAccessBusinessPortal()) return
         viewModelScope.launch {
-            repository.addPromotion(promo)
-            _snackbarMessage.value = "Promoção publicada!"
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.createPromotion(promo)
+                    .onSuccess { numId ->
+                        repository.addPromotion(promo.copy(id = numId))
+                        _snackbarMessage.value = "Promoção publicada no catálogo global!"
+                    }
+                    .onFailure { err ->
+                        _snackbarMessage.value = err.message ?: "Não foi possível publicar a promoção."
+                    }
+            } else {
+                repository.addPromotion(promo)
+                _snackbarMessage.value = "Promoção guardada localmente!"
+            }
         }
     }
 
     fun registerRestaurant(restaurant: RestaurantEntity) {
         if (!canAccessBusinessPortal()) return
         viewModelScope.launch {
-            repository.registerRestaurant(restaurant)
-            _snackbarMessage.value = "Restaurante submetido para aprovação do Super Admin."
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.createRestaurant(restaurant)
+                    .onSuccess { numId ->
+                        repository.registerRestaurant(restaurant.copy(id = numId))
+                        _snackbarMessage.value = "Restaurante submetido na nuvem para aprovação do Super Admin."
+                    }
+                    .onFailure { err ->
+                        _snackbarMessage.value = err.message ?: "Não foi possível submeter o restaurante na nuvem."
+                    }
+            } else {
+                repository.registerRestaurant(restaurant)
+                _snackbarMessage.value = "Restaurante guardado localmente para aprovação."
+            }
         }
     }
 
@@ -464,9 +594,28 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         _activeAdminRole.value = role
     }
 
+    fun updateUserRole(targetUid: String, newRole: AppRole) {
+        if (!canAccessAdminDashboard()) return
+        viewModelScope.launch {
+            cloudCatalog.updateUserRole(targetUid, newRole)
+                .onSuccess {
+                    cloudSync.logAdminAction(_activeAdminRole.value.label, "Alterar papel para ${newRole.name}", targetUid)
+                    _snackbarMessage.value = "Role updated to ${newRole.label}."
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Failed to update user role."
+                }
+        }
+    }
+
     fun approveRestaurant(restaurant: RestaurantEntity) {
         if (!canAccessAdminDashboard()) return
         viewModelScope.launch {
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.approveRestaurant(restaurant.id).onFailure { err ->
+                    Log.w(TAG, "Cloud approve failed: ${err.message}")
+                }
+            }
             repository.approveRestaurant(restaurant, _activeAdminRole.value.label)
             cloudSync.logAdminAction(_activeAdminRole.value.label, "Aprovar restaurante", restaurant.name)
             _snackbarMessage.value = "${restaurant.name} aprovado e publicado!"
@@ -476,13 +625,19 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun toggleSuspendRestaurant(restaurant: RestaurantEntity) {
         if (!canAccessAdminDashboard()) return
         viewModelScope.launch {
+            val nextSuspended = !restaurant.isSuspended
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.toggleSuspendRestaurant(restaurant.id, nextSuspended).onFailure { err ->
+                    Log.w(TAG, "Cloud suspend toggle failed: ${err.message}")
+                }
+            }
             repository.toggleSuspendRestaurant(restaurant, _activeAdminRole.value.label)
             cloudSync.logAdminAction(
                 _activeAdminRole.value.label,
-                if (!restaurant.isSuspended) "Suspender restaurante" else "Reactivar restaurante",
+                if (nextSuspended) "Suspender restaurante" else "Reactivar restaurante",
                 restaurant.name
             )
-            _snackbarMessage.value = if (!restaurant.isSuspended) "Restaurante suspenso." else "Restaurante reactivado."
+            _snackbarMessage.value = if (nextSuspended) "Restaurante suspenso." else "Restaurante reactivado."
         }
     }
 

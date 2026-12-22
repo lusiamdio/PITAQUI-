@@ -41,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.AdminRole
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.LuandaLocations
@@ -50,6 +52,8 @@ import com.example.data.model.ReservationEntity
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
 import com.example.data.model.SubscriptionConfigEntity
+import com.example.data.repository.AppRole
+import com.example.data.repository.CloudUserProfile
 import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
 
@@ -61,7 +65,9 @@ fun AdminDashboardScreen(
     reviews: List<ReviewEntity>,
     subscriptionConfigs: List<SubscriptionConfigEntity>,
     auditLogs: List<AuditLogEntity>,
+    cloudUsers: List<CloudUserProfile>,
     onChangeRole: (AdminRole) -> Unit,
+    onUpdateUserRole: (String, AppRole) -> Unit,
     onApproveRestaurant: (RestaurantEntity) -> Unit,
     onToggleSuspendRestaurant: (RestaurantEntity) -> Unit,
     onToggleFlagReview: (ReviewEntity) -> Unit,
@@ -70,7 +76,8 @@ fun AdminDashboardScreen(
 ) {
     val extra = LocalPitaquiColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Visão Geral", "Aprovações", "Avaliações", "Subscrições", "Pagamentos", "Auditoria")
+    val rolesTabLabel = stringResource(R.string.admin_tab_roles)
+    val tabs = listOf("Visão Geral", "Aprovações", rolesTabLabel, "Avaliações", "Subscrições", "Pagamentos", "Auditoria")
     var editingPlan by remember { mutableStateOf<SubscriptionConfigEntity?>(null) }
 
     val pendingCount = restaurants.count { !it.isApproved }
@@ -187,7 +194,67 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                2 -> items(reviews, key = { it.id }) { rev ->
+                2 -> {
+                    item {
+                        Text(
+                            text = stringResource(R.string.admin_roles_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                    }
+                    if (cloudUsers.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.admin_no_users),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.mutedText,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(cloudUsers, key = { it.userId.ifBlank { it.id } }) { u ->
+                            val uid = u.userId.ifBlank { u.id }
+                            val currentUserRole = AppRole.fromRaw(u.role)
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, extra.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(u.fullName.ifBlank { "Utilizador" }, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${u.email.ifBlank { uid }} • ${u.currency}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extra.mutedText
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(AppRole.entries) { roleOption ->
+                                            FilterChip(
+                                                selected = currentUserRole == roleOption,
+                                                onClick = {
+                                                    if (currentUserRole != roleOption && uid.isNotBlank()) {
+                                                        onUpdateUserRole(uid, roleOption)
+                                                    }
+                                                },
+                                                label = { Text(roleOption.name) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                3 -> items(reviews, key = { it.id }) { rev ->
                     Card(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -201,7 +268,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                3 -> items(subscriptionConfigs, key = { it.planKey }) { plan ->
+                4 -> items(subscriptionConfigs, key = { it.planKey }) { plan ->
                     Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -216,7 +283,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                4 -> item {
+                5 -> item {
                     Surface(color = extra.warningSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Prontidão de Pagamentos (Angola)", style = MaterialTheme.typography.titleMedium, color = extra.warning)
@@ -228,7 +295,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                5 -> items(auditLogs, key = { it.id }) { log ->
+                6 -> items(auditLogs, key = { it.id }) { log ->
                     Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

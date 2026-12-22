@@ -261,7 +261,9 @@ data class UserProfile(
     val notifyReservations: Boolean = true,
     val notifyDailyDishes: Boolean = true,
     val notifyPromotions: Boolean = true,
-    val darkMode: Boolean = false
+    val darkMode: Boolean = false,
+    val currency: String = "AOA",
+    val consentAccepted: Boolean = false
 )
 
 data class AiMessage(

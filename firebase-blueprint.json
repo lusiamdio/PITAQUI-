@@ -8,18 +8,19 @@
         "userId": { "type": "string", "description": "Firebase Auth UID" },
         "fullName": { "type": "string" },
         "email": { "type": "string" },
-        "phone": { "type": "string", "description": "Angolan phone number (+244)" },
+        "phone": { "type": "string" },
         "preferredLocation": { "type": "string" },
         "culinaryPreferences": { "type": "string" },
+        "currency": { "type": "string", "enum": ["AOA", "USD", "EUR", "BRL", "GBP"] },
         "role": { "type": "string", "enum": ["CONSUMER", "BUSINESS", "CORPORATE", "ADMIN"] },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+        "apdConsentAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "fullName", "role", "createdAt", "updatedAt"]
     },
     "CloudFavorite": {
       "title": "CloudFavorite",
-      "description": "Restaurant favorite saved under a user subcollection.",
       "type": "object",
       "properties": {
         "restaurantId": { "type": "string" },
@@ -27,9 +28,97 @@
       },
       "required": ["restaurantId", "createdAt"]
     },
+    "CloudRestaurant": {
+      "title": "CloudRestaurant",
+      "description": "Shared restaurant directory entry managed by BUSINESS owners and approved by ADMIN.",
+      "type": "object",
+      "properties": {
+        "numericId": { "type": "integer" },
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "nif": { "type": "string" },
+        "province": { "type": "string" },
+        "municipality": { "type": "string" },
+        "neighborhood": { "type": "string" },
+        "address": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "category": { "type": "string" },
+        "specialty": { "type": "string" },
+        "description": { "type": "string" },
+        "openingHours": { "type": "string" },
+        "priceBand": { "type": "string" },
+        "avgPriceKz": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "open": { "type": "boolean" },
+        "sponsored": { "type": "boolean" },
+        "approved": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "imageKey": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "subscriptionPlan": { "type": "string" },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["numericId", "ownerUid", "name", "category", "open", "sponsored", "approved", "suspended", "capacity", "createdAt", "updatedAt"]
+    },
+    "CloudMenuItem": {
+      "title": "CloudMenuItem",
+      "description": "Shared menu item and daily dish published by BUSINESS owners.",
+      "type": "object",
+      "properties": {
+        "numericId": { "type": "integer" },
+        "ownerUid": { "type": "string" },
+        "restaurantId": { "type": "integer" },
+        "restaurantName": { "type": "string" },
+        "category": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "priceKz": { "type": "integer" },
+        "available": { "type": "boolean" },
+        "ingredients": { "type": "string" },
+        "allergens": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "dailyDish": { "type": "boolean" },
+        "dailyStock": { "type": "integer" },
+        "dailyTimeWindow": { "type": "string" },
+        "dailyDateLabel": { "type": "string" },
+        "autoSoldOut": { "type": "boolean" },
+        "expired": { "type": "boolean" },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["numericId", "ownerUid", "restaurantId", "restaurantName", "category", "name", "priceKz", "available", "dailyDish", "dailyStock", "createdAt", "updatedAt"]
+    },
+    "CloudPromotion": {
+      "title": "CloudPromotion",
+      "description": "Shared restaurant promotion published by BUSINESS owners.",
+      "type": "object",
+      "properties": {
+        "numericId": { "type": "integer" },
+        "ownerUid": { "type": "string" },
+        "restaurantId": { "type": "integer" },
+        "restaurantName": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "promoType": { "type": "string" },
+        "discountLabel": { "type": "string" },
+        "validUntil": { "type": "string" },
+        "active": { "type": "boolean" },
+        "imageKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["numericId", "ownerUid", "restaurantId", "restaurantName", "title", "discountLabel", "active", "createdAt", "updatedAt"]
+    },
     "CloudReservation": {
       "title": "CloudReservation",
-      "description": "Table reservation request scoped to userId with server timestamps.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -54,7 +143,6 @@
     },
     "CloudReview": {
       "title": "CloudReview",
-      "description": "Verified restaurant review created by authenticated consumer.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -73,7 +161,6 @@
     },
     "CloudCorporateRequest": {
       "title": "CloudCorporateRequest",
-      "description": "B2B corporate catering and collective meal request.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -93,7 +180,6 @@
     },
     "CloudAuditLog": {
       "title": "CloudAuditLog",
-      "description": "Admin-only audit trail entry.",
       "type": "object",
       "properties": {
         "actorUid": { "type": "string" },
@@ -106,29 +192,14 @@
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/CloudUserProfile" },
-      "description": "Private authenticated user profile."
-    },
-    "/users/{userId}/favorites/{restaurantId}": {
-      "schema": { "$ref": "#/entities/CloudFavorite" },
-      "description": "User-saved restaurant favorites."
-    },
-    "/reservations/{reservationId}": {
-      "schema": { "$ref": "#/entities/CloudReservation" },
-      "description": "Table reservations isolated by userId (admins can manage all)."
-    },
-    "/reviews/{reviewId}": {
-      "schema": { "$ref": "#/entities/CloudReview" },
-      "description": "Restaurant reviews authored by signed-in users; moderated by admins."
-    },
-    "/corporate_requests/{requestId}": {
-      "schema": { "$ref": "#/entities/CloudCorporateRequest" },
-      "description": "Corporate B2B meal/catering proposals scoped to requester or admin."
-    },
-    "/audit_logs/{logId}": {
-      "schema": { "$ref": "#/entities/CloudAuditLog" },
-      "description": "Immutable admin-only audit log entries."
-    }
+    "/users/{userId}": { "schema": { "$ref": "#/entities/CloudUserProfile" } },
+    "/users/{userId}/favorites/{restaurantId}": { "schema": { "$ref": "#/entities/CloudFavorite" } },
+    "/restaurants/{restaurantId}": { "schema": { "$ref": "#/entities/CloudRestaurant" } },
+    "/menu_items/{itemId}": { "schema": { "$ref": "#/entities/CloudMenuItem" } },
+    "/promotions/{promoId}": { "schema": { "$ref": "#/entities/CloudPromotion" } },
+    "/reservations/{reservationId}": { "schema": { "$ref": "#/entities/CloudReservation" } },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/CloudReview" } },
+    "/corporate_requests/{requestId}": { "schema": { "$ref": "#/entities/CloudCorporateRequest" } },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/CloudAuditLog" } }
   }
 }

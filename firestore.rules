@@ -37,6 +37,14 @@ service cloud.firestore {
       );
     }
 
+    function isBusinessOrAdmin() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['BUSINESS', 'ADMIN']
+      );
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -49,6 +57,8 @@ service cloud.firestore {
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
              (!('preferredLocation' in data) || (data.preferredLocation is string && data.preferredLocation.size() <= 100)) &&
              (!('culinaryPreferences' in data) || (data.culinaryPreferences is string && data.culinaryPreferences.size() <= 300)) &&
+             (!('currency' in data) || (data.currency in ['AOA', 'USD', 'EUR', 'BRL', 'GBP'])) &&
+             (!('apdConsentAt' in data) || isValidTimestamp(data.apdConsentAt)) &&
              data.role in ['CONSUMER', 'BUSINESS', 'CORPORATE', 'ADMIN'] &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -57,6 +67,80 @@ service cloud.firestore {
     function isValidFavorite(data) {
       return data.restaurantId is string && data.restaurantId.size() >= 1 && data.restaurantId.size() <= 64 &&
              isValidTimestamp(data.createdAt);
+    }
+
+    function isValidRestaurant(data) {
+      return data.numericId is int && data.numericId > 0 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 100)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('nif' in data) || (data.nif is string && data.nif.size() <= 40)) &&
+             (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+             (!('municipality' in data) || (data.municipality is string && data.municipality.size() <= 80)) &&
+             (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 80)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 160)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             (!('openingHours' in data) || (data.openingHours is string && data.openingHours.size() <= 80)) &&
+             (!('priceBand' in data) || (data.priceBand is string && data.priceBand.size() <= 60)) &&
+             (!('avgPriceKz' in data) || (data.avgPriceKz is int && data.avgPriceKz >= 0)) &&
+             (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+             (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0)) &&
+             data.open is bool &&
+             data.sponsored is bool &&
+             data.approved is bool &&
+             data.suspended is bool &&
+             (!('imageKey' in data) || (data.imageKey is string && data.imageKey.size() <= 300)) &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 2000 &&
+             (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan.size() <= 40)) &&
+             (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data) {
+      return data.numericId is int && data.numericId > 0 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.restaurantId is int && data.restaurantId > 0 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+             data.priceKz is int && data.priceKz >= 0 &&
+             data.available is bool &&
+             (!('ingredients' in data) || (data.ingredients is string && data.ingredients.size() <= 400)) &&
+             (!('allergens' in data) || (data.allergens is string && data.allergens.size() <= 200)) &&
+             (!('imageKey' in data) || (data.imageKey is string && data.imageKey.size() <= 300)) &&
+             data.dailyDish is bool &&
+             data.dailyStock is int && data.dailyStock >= 0 && data.dailyStock <= 10000 &&
+             (!('dailyTimeWindow' in data) || (data.dailyTimeWindow is string && data.dailyTimeWindow.size() <= 60)) &&
+             (!('dailyDateLabel' in data) || (data.dailyDateLabel is string && data.dailyDateLabel.size() <= 40)) &&
+             (!('autoSoldOut' in data) || data.autoSoldOut is bool) &&
+             (!('expired' in data) || data.expired is bool) &&
+             (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPromotion(data) {
+      return data.numericId is int && data.numericId > 0 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.restaurantId is int && data.restaurantId > 0 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+             (!('promoType' in data) || (data.promoType is string && data.promoType.size() <= 60)) &&
+             data.discountLabel is string && data.discountLabel.size() >= 1 && data.discountLabel.size() <= 40 &&
+             (!('validUntil' in data) || (data.validUntil is string && data.validUntil.size() <= 80)) &&
+             data.active is bool &&
+             (!('imageKey' in data) || (data.imageKey is string && data.imageKey.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
     }
 
     function isValidReservation(data) {
@@ -117,7 +201,7 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
-      allow write: if false; // Managed exclusively server-side / Firebase Console
+      allow write: if false;
     }
 
     // --- Private User Profiles (PII isolated; no self-assigned elevated roles) ---
@@ -128,7 +212,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'role', 'createdAt', 'updatedAt']) &&
                        (incoming().role == 'CONSUMER' || isAdmin()) &&
                        isValidUserProfile(incoming());
 
@@ -137,16 +221,15 @@ service cloud.firestore {
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
                         incoming().role == existing().role &&
-                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'updatedAt'])) ||
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'updatedAt'])) ||
                        (isAdmin() &&
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
-                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'role', 'updatedAt']))
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'role', 'updatedAt']))
                      );
 
       allow delete: if isValidId(userId) && isOwner(userId);
 
-      // User Favorites subcollection
       match /favorites/{restaurantId} {
         allow get: if isValidId(userId) && isValidId(restaurantId) && isOwner(userId);
         allow list: if isOwner(userId);
@@ -157,6 +240,76 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(restaurantId) && isOwner(userId);
       }
+    }
+
+    // --- Shared Live Catalog: Restaurants ---
+    match /restaurants/{restaurantId} {
+      allow get: if isValidId(restaurantId) && (
+        (existing().approved == true && existing().suspended == false) ||
+        (isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin()))
+      );
+      allow list: if (resource.data.approved == true && resource.data.suspended == false) ||
+                     isAdmin() ||
+                     (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isBusinessOrAdmin() && isValidId(restaurantId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().approved == false &&
+                       incoming().suspended == false &&
+                       incoming().sponsored == false &&
+                       incoming().keys().hasAll(['numericId', 'ownerUid', 'name', 'category', 'open', 'sponsored', 'approved', 'suspended', 'capacity', 'createdAt', 'updatedAt']) &&
+                       isValidRestaurant(incoming());
+
+      allow update: if isSignedIn() && isValidId(restaurantId) && isValidRestaurant(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().numericId == existing().numericId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().approved == existing().approved &&
+                          incoming().suspended == existing().suspended &&
+                          incoming().sponsored == existing().sponsored)
+                       );
+
+      allow delete: if isValidId(restaurantId) && isAdmin();
+    }
+
+    // --- Shared Live Catalog: Menu Items & Daily Dishes ---
+    match /menu_items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+
+      allow create: if isBusinessOrAdmin() && isValidId(itemId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'category', 'name', 'priceKz', 'available', 'dailyDish', 'dailyStock', 'createdAt', 'updatedAt']) &&
+                       isValidMenuItem(incoming());
+
+      allow update: if isSignedIn() && isValidId(itemId) && isValidMenuItem(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().numericId == existing().numericId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || existing().ownerUid == request.auth.uid);
+
+      allow delete: if isValidId(itemId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+    }
+
+    // --- Shared Live Catalog: Promotions ---
+    match /promotions/{promoId} {
+      allow get: if isValidId(promoId);
+      allow list: if true;
+
+      allow create: if isBusinessOrAdmin() && isValidId(promoId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'title', 'discountLabel', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidPromotion(incoming());
+
+      allow update: if isSignedIn() && isValidId(promoId) && isValidPromotion(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().numericId == existing().numericId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || existing().ownerUid == request.auth.uid);
+
+      allow delete: if isValidId(promoId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
     }
 
     // --- Reservations (owner-isolated; terminal states locked unless admin) ---
@@ -181,13 +334,13 @@ service cloud.firestore {
                         incoming().status in ['CANCELLED', 'CONFIRMED'])
                      );
 
-      allow delete: if isValidId(reservationId) && (isAdmin());
+      allow delete: if isValidId(reservationId) && isAdmin();
     }
 
-    // --- Reviews (signed-in read, author create, admin moderation) ---
+    // --- Reviews (public read, signed-in create, admin moderation) ---
     match /reviews/{reviewId} {
-      allow get: if isValidId(reviewId) && isSignedIn();
-      allow list: if isSignedIn();
+      allow get: if isValidId(reviewId);
+      allow list: if true;
 
       allow create: if isSignedIn() && isValidId(reviewId) &&
                        incoming().userId == request.auth.uid &&

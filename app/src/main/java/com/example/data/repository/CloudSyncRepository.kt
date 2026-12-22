@@ -41,6 +41,8 @@ data class CloudUserProfile(
     val preferredLocation: String = "Definir localização",
     val culinaryPreferences: String = "",
     val role: String = "CONSUMER",
+    val currency: String = "AOA",
+    val apdConsentAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

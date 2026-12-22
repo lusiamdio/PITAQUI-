@@ -212,3 +212,99 @@ test("Idempotent user profile transaction succeeds on repeated sign-in calls", a
   await assertSucceeds(Promise.all([runEnsureProfile(), runEnsureProfile()]));
 });
 
+test("Shared catalog enforces public approved reads, BUSINESS writes, and ADMIN approval/role management", async () => {
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const consumer = testEnv.authenticatedContext("consumer_1").firestore();
+  const biz = testEnv.authenticatedContext("biz_1").firestore();
+  const admin = testEnv
+    .authenticatedContext("admin_1", { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Seed user profiles via owner + promote biz_1 via admin
+  await assertSucceeds(
+    biz.collection("users").doc("biz_1").set({
+      userId: "biz_1",
+      fullName: "Chef Partner",
+      currency: "USD",
+      apdConsentAt: now,
+      role: "CONSUMER",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("users").doc("biz_1").update({
+      role: "BUSINESS",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Consumer cannot create a restaurant
+  const pendingRest = {
+    numericId: 101,
+    ownerUid: "consumer_1",
+    name: "Unauthorized Spot",
+    category: "Fast Food",
+    open: true,
+    sponsored: false,
+    approved: false,
+    suspended: false,
+    capacity: 20,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await assertFails(consumer.collection("restaurants").doc("rest_bad").set(pendingRest));
+
+  // BUSINESS can create a pending restaurant (cannot self-approve)
+  await assertFails(
+    biz.collection("restaurants").doc("rest_self_ok").set({
+      ...pendingRest,
+      ownerUid: "biz_1",
+      approved: true,
+    })
+  );
+  await assertSucceeds(
+    biz.collection("restaurants").doc("rest_101").set({
+      ...pendingRest,
+      ownerUid: "biz_1",
+      name: "Bistro Global",
+    })
+  );
+
+  // Guest cannot read pending restaurant directly, can list approved query
+  await assertFails(guest.collection("restaurants").doc("rest_101").get());
+  await assertSucceeds(
+    guest.collection("restaurants").where("approved", "==", true).where("suspended", "==", false).get()
+  );
+
+  // Admin approves restaurant; now guest can read it
+  await assertSucceeds(
+    admin.collection("restaurants").doc("rest_101").update({
+      approved: true,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(guest.collection("restaurants").doc("rest_101").get());
+
+  // BUSINESS publishes menu item; guest can read it
+  await assertSucceeds(
+    biz.collection("menu_items").doc("dish_1").set({
+      numericId: 501,
+      ownerUid: "biz_1",
+      restaurantId: 101,
+      restaurantName: "Bistro Global",
+      category: "Pratos principais",
+      name: "Grilled Sea Bass",
+      priceKz: 6500,
+      available: true,
+      dailyDish: true,
+      dailyStock: 10,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(guest.collection("menu_items").get());
+});
+
+

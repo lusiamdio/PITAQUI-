@@ -55,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -738,6 +739,32 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
+                }
+                var customCity by remember { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = customCity,
+                        onValueChange = { customCity = it },
+                        label = { Text("Outra cidade / bairro") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (customCity.isNotBlank()) {
+                                onSelectLocation(customCity.trim())
+                                showLocationSheet = false
+                            }
+                        },
+                        enabled = customCity.isNotBlank(),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Definir", color = Color.White)
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 LuandaLocations.neighborhoods.forEach { loc ->

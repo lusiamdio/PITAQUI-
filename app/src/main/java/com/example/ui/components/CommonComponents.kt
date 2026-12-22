@@ -54,6 +54,8 @@ import com.example.data.model.MenuItemEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantEntity
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.LocalAppCurrency
+import com.example.util.formatCurrencyAmount
 
 @DrawableRes
 fun resolveFoodDrawable(imageKey: String): Int = when (imageKey) {
@@ -64,17 +66,8 @@ fun resolveFoodDrawable(imageKey: String): Int = when (imageKey) {
     else -> R.drawable.img_hero_luanda_dining
 }
 
-fun formatKz(amount: Int): String {
-    val raw = amount.toString()
-    val sb = StringBuilder()
-    var count = 0
-    for (i in raw.length - 1 downTo 0) {
-        if (count > 0 && count % 3 == 0) sb.append(' ')
-        sb.append(raw[i])
-        count++
-    }
-    return "${sb.reverse()} Kz"
-}
+@Composable
+fun formatKz(amount: Int): String = formatCurrencyAmount(amount, LocalAppCurrency.current)
 
 @Composable
 fun PitaquiBrandLogo(
