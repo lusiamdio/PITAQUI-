@@ -112,8 +112,8 @@ data class RestaurantEntity(
     val imageKey: String,
     val capacity: Int = 48,
     val subscriptionPlan: String = SubscriptionPlan.PROFESSIONAL.name,
-    val viewsCount: Int = 120,
-    val isDemo: Boolean = true
+    val viewsCount: Int = 0,
+    val isDemo: Boolean = false
 )
 
 @Entity(tableName = "menu_items")
@@ -255,9 +255,9 @@ data class UserProfile(
     val isGuest: Boolean = true,
     val fullName: String = "Visitante",
     val email: String = "",
-    val phone: String = "+244 ",
-    val preferredLocation: String = "Ingombota — Luanda",
-    val culinaryPreferences: String = "Comida Tradicional, Peixe e Marisco",
+    val phone: String = "",
+    val preferredLocation: String = "Definir localização",
+    val culinaryPreferences: String = "",
     val notifyReservations: Boolean = true,
     val notifyDailyDishes: Boolean = true,
     val notifyPromotions: Boolean = true,

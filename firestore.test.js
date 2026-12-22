@@ -177,3 +177,38 @@ test("Unverified admin email is rejected; verified admin can access audit logs",
     })
   );
 });
+
+test("Idempotent user profile transaction succeeds on repeated sign-in calls", async () => {
+  const uid = "sJuThKLkXOeHw6xQ4EeoXqHD7AB2";
+  const userDb = testEnv
+    .authenticatedContext(uid, {
+      email: "lusimadio12@gmail.com",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
+    })
+    .firestore();
+  const ref = userDb.collection("users").doc(uid);
+
+  const runEnsureProfile = () =>
+    userDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) {
+        const now = new Date(Date.now() - 1000);
+        tx.set(ref, {
+          userId: uid,
+          fullName: "Cliente PITAQUI",
+          email: "lusimadio12@gmail.com",
+          phone: "+244 ",
+          preferredLocation: "Ingombota — Luanda",
+          culinaryPreferences: "Comida Tradicional, Peixe e Marisco",
+          role: "CONSUMER",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return snap.exists;
+    });
+
+  await assertSucceeds(Promise.all([runEnsureProfile(), runEnsureProfile()]));
+});
+

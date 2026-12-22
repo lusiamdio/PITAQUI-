@@ -173,18 +173,37 @@ fun BusinessPortalScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Evolução de Reservas (Semana)", style = MaterialTheme.typography.titleSmall)
-                                    val barColor = MaterialTheme.colorScheme.primary
-                                    val trackColor = extra.orangeSoft
-                                    Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
-                                        val vals = listOf(0.45f, 0.65f, 0.52f, 0.85f, 0.92f, 1.0f, 0.72f)
-                                        val gap = 14f
-                                        val barW = (size.width - gap * (vals.size - 1)) / vals.size
-                                        vals.forEachIndexed { i, v ->
-                                            val left = i * (barW + gap)
-                                            drawRoundRect(trackColor, Offset(left, 0f), Size(barW, size.height), CornerRadius(12f, 12f))
-                                            val h = size.height * v
-                                            drawRoundRect(barColor, Offset(left, size.height - h), Size(barW, h), CornerRadius(12f, 12f))
+                                    Text("Reservas por Estado", style = MaterialTheme.typography.titleSmall)
+                                    val statusCounts = listOf(
+                                        restRes.count { it.status == ReservationStatus.PENDING.name },
+                                        restRes.count { it.status == ReservationStatus.CONFIRMED.name },
+                                        restRes.count { it.status == ReservationStatus.PROPOSED_CHANGE.name },
+                                        restRes.count { it.status == ReservationStatus.CHECKED_IN.name },
+                                        restRes.count { it.status == ReservationStatus.COMPLETED.name },
+                                        restRes.count { it.status == ReservationStatus.CANCELLED.name }
+                                    )
+                                    val maxCount = statusCounts.maxOrNull()?.coerceAtLeast(1) ?: 1
+                                    if (restRes.isEmpty()) {
+                                        Text(
+                                            "Ainda sem reservas registadas para gerar o gráfico.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extra.mutedText
+                                        )
+                                    } else {
+                                        val barColor = MaterialTheme.colorScheme.primary
+                                        val trackColor = extra.orangeSoft
+                                        Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
+                                            val vals = statusCounts.map { it.toFloat() / maxCount.toFloat() }
+                                            val gap = 14f
+                                            val barW = (size.width - gap * (vals.size - 1)) / vals.size
+                                            vals.forEachIndexed { i, v ->
+                                                val left = i * (barW + gap)
+                                                drawRoundRect(trackColor, Offset(left, 0f), Size(barW, size.height), CornerRadius(12f, 12f))
+                                                val h = size.height * v
+                                                if (h > 0f) {
+                                                    drawRoundRect(barColor, Offset(left, size.height - h), Size(barW, h), CornerRadius(12f, 12f))
+                                                }
+                                            }
                                         }
                                     }
                                     Text("Plano actual: ${activeRestaurant.subscriptionPlan} • Capacidade: ${activeRestaurant.capacity} lugares", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
@@ -522,57 +541,61 @@ fun BusinessPortalScreen(
 private fun RegisterRestaurantForm(onSubmit: (RestaurantEntity) -> Unit) {
     var name by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("+244 ") }
+    var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var nif by remember { mutableStateOf("") }
-    var neighborhood by remember { mutableStateOf("Ingombota") }
+    var neighborhood by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(RestaurantCategories.all.first()) }
     var capacity by remember { mutableStateOf("40") }
+
+    val canSubmit = name.isNotBlank() && phone.isNotBlank() && email.isNotBlank()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Registar Novo Restaurante", style = MaterialTheme.typography.titleLarge)
         Text("Todos os novos estabelecimentos ficam pendentes de aprovação pelo Super Admin antes da publicação.", style = MaterialTheme.typography.bodySmall, color = LocalPitaquiColors.current.mutedText)
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome do estabelecimento") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text("Proprietário / Responsável") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telefone (+244)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telefone (ex: +244 ...)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = nif, onValueChange = { nif = it }, label = { Text("NIF (opcional)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = neighborhood, onValueChange = { neighborhood = it }, label = { Text("Bairro / Município") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = neighborhood, onValueChange = { neighborhood = it }, label = { Text("Bairro / Cidade") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Endereço completo") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("Capacidade de lugares") }, modifier = Modifier.fillMaxWidth())
         Button(
             onClick = {
-                if (name.isNotBlank()) {
+                if (canSubmit) {
+                    val cleanNeighborhood = neighborhood.trim()
                     onSubmit(
                         RestaurantEntity(
                             name = name.trim(),
-                            ownerName = owner.ifBlank { "Responsável" },
-                            phone = phone,
-                            email = email.ifBlank { "contato@restaurante.demo" },
-                            nif = nif,
-                            municipality = "Luanda",
-                            neighborhood = neighborhood,
-                            address = address.ifBlank { "$neighborhood, Luanda" },
-                            latitude = -8.8147,
-                            longitude = 13.2302,
-                            distanceKm = 2.0,
+                            ownerName = owner.trim().ifBlank { "Responsável" },
+                            phone = phone.trim(),
+                            email = email.trim(),
+                            nif = nif.trim(),
+                            municipality = cleanNeighborhood.ifBlank { "" },
+                            neighborhood = cleanNeighborhood,
+                            address = address.trim().ifBlank { cleanNeighborhood },
+                            latitude = 0.0,
+                            longitude = 0.0,
+                            distanceKm = 0.0,
                             category = category,
-                            specialty = "Especialidades da Casa",
-                            description = "Estabelecimento registado via portal PITAQUI Business.",
-                            openingHours = "11:00 — 22:00",
-                            priceBand = "3 500 — 8 000 Kz",
-                            avgPriceKz = 5000,
-                            rating = 4.5,
+                            specialty = "",
+                            description = "",
+                            openingHours = "",
+                            priceBand = "",
+                            avgPriceKz = 0,
+                            rating = 0.0,
                             reviewCount = 0,
                             isOpen = true,
                             isApproved = false,
                             imageKey = "hero_luanda",
-                            capacity = capacity.toIntOrNull() ?: 40
+                            capacity = capacity.toIntOrNull()?.coerceAtLeast(1) ?: 40
                         )
                     )
                 }
             },
+            enabled = canSubmit,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp)
         ) {

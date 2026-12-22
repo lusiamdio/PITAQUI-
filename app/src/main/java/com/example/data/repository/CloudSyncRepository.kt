@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
 @Keep
@@ -36,8 +38,8 @@ data class CloudUserProfile(
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
-    val preferredLocation: String = "Ingombota — Luanda",
-    val culinaryPreferences: String = "Comida Tradicional, Peixe e Marisco",
+    val preferredLocation: String = "Definir localização",
+    val culinaryPreferences: String = "",
     val role: String = "CONSUMER",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -83,51 +85,63 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     )
 
     private val auth = Firebase.auth
+    private val profileSyncMutex = Mutex()
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
             ?: throw IllegalStateException("Inicie sessão com Google para sincronizar na nuvem.")
 
-    suspend fun ensureUserProfile(): Result<CloudUserProfile> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Não autenticado"))
+    suspend fun ensureUserProfile(): Result<CloudUserProfile> = profileSyncMutex.withLock {
+        val user = auth.currentUser ?: return@withLock Result.failure(IllegalStateException("Não autenticado"))
+        val uid = user.uid
         val path = "users/$uid"
-        return try {
+        val displayName = user.displayName?.trim().orEmpty().ifBlank { "Cliente PITAQUI" }.take(100)
+        val email = (user.email ?: "").take(160)
+        val phone = user.phoneNumber?.trim().orEmpty().take(32)
+        val bootstrapAdmin = isBootstrapAdmin()
+        try {
             val docRef = db.collection("users").document(uid)
-            val snap = docRef.get().await()
-            if (snap.exists()) {
-                val existing = snap.toObject(CloudUserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                val role = if (isBootstrapAdmin()) AppRole.ADMIN.name else (existing?.role ?: AppRole.CONSUMER.name)
-                Result.success((existing ?: CloudUserProfile(userId = uid)).copy(role = role))
-            } else {
-                val user = auth.currentUser
-                val payload = mapOf(
-                    "userId" to uid,
-                    "fullName" to (user?.displayName?.ifBlank { "Cliente PITAQUI" } ?: "Cliente PITAQUI"),
-                    "email" to (user?.email ?: ""),
-                    "phone" to (user?.phoneNumber ?: "+244 "),
-                    "preferredLocation" to "Ingombota — Luanda",
-                    "culinaryPreferences" to "Comida Tradicional, Peixe e Marisco",
-                    "role" to AppRole.CONSUMER.name,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
-                val role = if (isBootstrapAdmin()) AppRole.ADMIN.name else AppRole.CONSUMER.name
-                Result.success(
+            // Atomic server read-before-create prevents racing set() calls from turning into
+            // illegal updates that touch immutable createdAt fields.
+            val profile = db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                if (snap.exists()) {
+                    val existing = snap.toObject(
+                        CloudUserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    val role = if (bootstrapAdmin) AppRole.ADMIN.name else (existing?.role ?: AppRole.CONSUMER.name)
+                    (existing ?: CloudUserProfile(id = uid, userId = uid)).copy(role = role)
+                } else {
+                    val payload = mapOf(
+                        "userId" to uid,
+                        "fullName" to displayName,
+                        "email" to email,
+                        "phone" to phone,
+                        "preferredLocation" to "Definir localização",
+                        "culinaryPreferences" to "",
+                        "role" to AppRole.CONSUMER.name,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    tx.set(docRef, payload)
                     CloudUserProfile(
                         id = uid,
                         userId = uid,
-                        fullName = payload["fullName"] as String,
-                        email = payload["email"] as String,
-                        phone = payload["phone"] as String,
-                        role = role
+                        fullName = displayName,
+                        email = email,
+                        phone = phone,
+                        role = if (bootstrapAdmin) AppRole.ADMIN.name else AppRole.CONSUMER.name
                     )
-                )
-            }
+                }
+            }.await()
+            Result.success(profile)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            if (auth.currentUser?.uid == uid) {
+                handleFirestoreError(e, OperationType.WRITE, path)
+            }
             Result.failure(e)
         }
     }
@@ -162,6 +176,8 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         val path = "reservations"
         return try {
             val uid = requireUserId()
+            val cleanPhone = res.guestPhone.trim()
+            require(cleanPhone.length >= 6) { "Indique um número de telefone válido." }
             val docRef = db.collection(path).document()
             val payload = mapOf(
                 "userId" to uid,
@@ -169,7 +185,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                 "restaurantId" to res.restaurantId,
                 "restaurantName" to res.restaurantName,
                 "guestName" to res.guestName.take(100),
-                "guestPhone" to res.guestPhone.ifBlank { "+244 900 000 000" }.take(32),
+                "guestPhone" to cleanPhone.take(32),
                 "dateLabel" to res.dateLabel.take(40),
                 "timeSlot" to res.timeSlot.take(16),
                 "partySize" to res.partySize.coerceIn(1, 50),
@@ -220,11 +236,13 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         val path = "corporate_requests"
         return try {
             val uid = requireUserId()
+            val cleanPhone = req.phone.trim()
+            require(cleanPhone.length >= 6) { "Indique um número de telefone válido." }
             val payload = mapOf(
                 "userId" to uid,
                 "companyName" to req.companyName.take(140),
                 "contactName" to req.contactName.take(100),
-                "phone" to req.phone.ifBlank { "+244 900 000 000" }.take(32),
+                "phone" to cleanPhone.take(32),
                 "serviceType" to req.serviceType.take(80),
                 "restaurantName" to req.restaurantName.take(140),
                 "headcount" to req.headcount.coerceIn(1, 5000),

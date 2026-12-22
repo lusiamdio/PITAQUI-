@@ -222,9 +222,13 @@ fun DiscoverScreen(
         if (filtered.isEmpty()) {
             EmptyStateView(
                 icon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                title = "Nenhum restaurante encontrado",
-                subtitle = "Experimente limpar os filtros ou pesquisar outro prato em Luanda.",
-                actionLabel = "Limpar filtros",
+                title = if (restaurants.isEmpty()) "Sem restaurantes publicados" else "Nenhum restaurante encontrado",
+                subtitle = if (restaurants.isEmpty()) {
+                    "Os restaurantes aprovados na sua região aparecerão aqui com menus, horários e reservas."
+                } else {
+                    "Experimente limpar os filtros ou pesquisar outro prato ou bairro."
+                },
+                actionLabel = if (restaurants.isEmpty()) null else "Limpar filtros",
                 onAction = {
                     onSearchChange("")
                     onCategoryChange("Todos")

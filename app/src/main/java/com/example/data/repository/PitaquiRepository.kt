@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import com.example.data.local.DemoDataSeeder
 import com.example.data.local.PitaquiDao
 import com.example.data.local.UserPreferences
 import com.example.data.model.AuditLogEntity
@@ -35,10 +34,6 @@ class PitaquiRepository(
     val auditLogs: Flow<List<AuditLogEntity>> = dao.observeAuditLogs()
     val subscriptionConfigs: Flow<List<SubscriptionConfigEntity>> = dao.observeSubscriptionConfigs()
     val userProfile: Flow<UserProfile> = prefs.profileFlow
-
-    suspend fun ensureSeeded() {
-        DemoDataSeeder.seedIfEmpty(dao)
-    }
 
     suspend fun completeOnboardingAsGuest() = prefs.completeOnboardingAsGuest()
 
@@ -100,13 +95,17 @@ class PitaquiRepository(
                 IllegalStateException("Capacidade excedida para as $timeSlot ($remaining lugares disponíveis).")
             )
         }
+        val cleanPhone = guestPhone.trim()
+        if (cleanPhone.length < 6) {
+            return Result.failure(IllegalArgumentException("Indique um número de telefone válido."))
+        }
         val code = "PTQ-${Random.nextInt(3000, 9999)}"
         val reservation = ReservationEntity(
             code = code,
             restaurantId = restaurant.id,
             restaurantName = restaurant.name,
-            guestName = guestName.ifBlank { "Cliente PITAQUI" },
-            guestPhone = guestPhone.ifBlank { "+244 900 000 000" },
+            guestName = guestName.trim().ifBlank { "Cliente PITAQUI" },
+            guestPhone = cleanPhone,
             dateLabel = dateLabel,
             timeSlot = timeSlot,
             partySize = partySize,
@@ -239,7 +238,7 @@ class PitaquiRepository(
     }
 
     suspend fun registerRestaurant(restaurant: RestaurantEntity) {
-        dao.insertRestaurant(restaurant.copy(isApproved = false, isSuspended = false, isDemo = true))
+        dao.insertRestaurant(restaurant.copy(isApproved = false, isSuspended = false, isDemo = false))
         dao.insertAuditLog(
             AuditLogEntity(
                 actorRole = "PITAQUI Business",

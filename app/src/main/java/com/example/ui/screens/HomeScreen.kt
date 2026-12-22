@@ -89,7 +89,6 @@ import com.example.location.DeviceCoordinates
 import com.example.location.fetchCurrentCoordinates
 import com.example.location.hasLocationPermission
 import com.example.ui.components.DailyDishHorizontalCard
-import com.example.ui.components.DemoDataBadge
 import com.example.ui.components.PitaquiBrandLogo
 import com.example.ui.components.RestaurantCard
 import com.example.ui.components.SectionHeader
@@ -262,13 +261,12 @@ fun HomeScreen(
             }
         }
 
-        // Demo badge & Search bar
+        // Search bar
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DemoDataBadge()
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -473,19 +471,42 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
                     title = "Prato do Dia",
-                    actionLabel = "Comparar",
+                    actionLabel = if (dailyDishes.isNotEmpty()) "Comparar" else null,
                     onActionClick = onOpenDailyDishes,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(dailyDishes) { dish ->
-                        DailyDishHorizontalCard(
-                            dish = dish,
-                            onClick = { onRestaurantClick(dish.restaurantId) }
-                        )
+                if (dailyDishes.isEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.cardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Sem pratos do dia publicados", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Os pratos publicados pelos restaurantes parceiros aparecerão aqui em tempo real.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.mutedText
+                            )
+                        }
+                    }
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(dailyDishes) { dish ->
+                            DailyDishHorizontalCard(
+                                dish = dish,
+                                onClick = { onRestaurantClick(dish.restaurantId) }
+                            )
+                        }
                     }
                 }
             }
@@ -496,7 +517,7 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Promoções em Luanda",
+                        title = "Promoções",
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     LazyRow(
@@ -556,72 +577,99 @@ fun HomeScreen(
         item {
             SectionHeader(
                 title = "Restaurantes Próximos",
-                actionLabel = "Ver mapa",
+                actionLabel = if (nearby.isNotEmpty()) "Ver mapa" else null,
                 onActionClick = onOpenDiscover,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
 
-        items(nearby, key = { "nearby_${it.id}" }) { restaurant ->
-            RestaurantCard(
-                restaurant = restaurant,
-                isFavorite = restaurant.id in favoriteIds,
-                onToggleFavorite = { onToggleFavorite(restaurant.id) },
-                onViewClick = { onRestaurantClick(restaurant.id) },
-                onReserveClick = { onReserveClick(restaurant.id) },
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+        if (nearby.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, extra.cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Nenhum restaurante disponível ainda", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Assim que restaurantes parceiros forem aprovados na sua região, aparecerão aqui com menus, preços e reservas.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                    }
+                }
+            }
+        } else {
+            items(nearby, key = { "nearby_${it.id}" }) { restaurant ->
+                RestaurantCard(
+                    restaurant = restaurant,
+                    isFavorite = restaurant.id in favoriteIds,
+                    onToggleFavorite = { onToggleFavorite(restaurant.id) },
+                    onViewClick = { onRestaurantClick(restaurant.id) },
+                    onReserveClick = { onReserveClick(restaurant.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
         }
 
         // Mais Populares / Patrocinados
-        item {
-            SectionHeader(
-                title = "Mais Populares",
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
+        if (popular.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Mais Populares",
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
 
-        item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(popular) { rest ->
-                    Card(
-                        modifier = Modifier
-                            .width(240.dp)
-                            .clickable { onRestaurantClick(rest.id) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, extra.cardBorder)
-                    ) {
-                        Column {
-                            Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-                                Image(
-                                    painter = painterResource(resolveFoodDrawable(rest.imageKey)),
-                                    contentDescription = rest.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                if (rest.isSponsored) {
-                                    Surface(
-                                        color = Color.Black.copy(alpha = 0.72f),
-                                        shape = RoundedCornerShape(99.dp),
-                                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                                    ) {
-                                        Text(
-                                            "Patrocinado",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(popular) { rest ->
+                        Card(
+                            modifier = Modifier
+                                .width(240.dp)
+                                .clickable { onRestaurantClick(rest.id) },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, extra.cardBorder)
+                        ) {
+                            Column {
+                                Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                                    Image(
+                                        painter = painterResource(resolveFoodDrawable(rest.imageKey)),
+                                        contentDescription = rest.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    if (rest.isSponsored) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            shape = RoundedCornerShape(99.dp),
+                                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                                        ) {
+                                            Text(
+                                                "Patrocinado",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(rest.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${rest.neighborhood} • ★ ${rest.rating}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                                Text(rest.priceBand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(rest.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${rest.neighborhood} • ★ ${rest.rating}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                    Text(rest.priceBand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

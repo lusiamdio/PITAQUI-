@@ -30,6 +30,7 @@ import com.example.location.calculateDistanceKm
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -135,11 +136,12 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     val activeAdminRole: StateFlow<AdminRole> = _activeAdminRole.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            repository.ensureSeeded()
-            refreshCloudSession()
-        }
+        refreshCloudSession()
     }
+
+    private var lastSyncedUid: String? = null
+    private var syncingUid: String? = null
+    private var profileSyncJob: Job? = null
 
     fun refreshCloudSession() {
         val user = try {
@@ -149,23 +151,38 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         }
         _isCloudSignedIn.value = user != null
         if (user == null) {
+            profileSyncJob?.cancel()
+            profileSyncJob = null
+            syncingUid = null
+            lastSyncedUid = null
             _currentRole.value = AppRole.CONSUMER
             return
         }
-        viewModelScope.launch {
-            val result = cloudSync.ensureUserProfile()
-            result.onSuccess { cloud ->
-                _currentRole.value = AppRole.fromRaw(cloud.role)
-                repository.signInProfile(
-                    fullName = cloud.fullName.ifBlank { user.displayName ?: "Cliente PITAQUI" },
-                    email = cloud.email.ifBlank { user.email ?: "" },
-                    phone = cloud.phone.ifBlank { "+244 " }
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Cloud profile sync skipped: ${err.message}")
-                if (cloudSync.isBootstrapAdmin()) {
-                    _currentRole.value = AppRole.ADMIN
+        val uid = user.uid
+        if (uid == lastSyncedUid || (profileSyncJob?.isActive == true && syncingUid == uid)) {
+            return
+        }
+        profileSyncJob?.cancel()
+        syncingUid = uid
+        profileSyncJob = viewModelScope.launch {
+            try {
+                val result = cloudSync.ensureUserProfile()
+                result.onSuccess { cloud ->
+                    lastSyncedUid = uid
+                    _currentRole.value = AppRole.fromRaw(cloud.role)
+                    repository.signInProfile(
+                        fullName = cloud.fullName.ifBlank { user.displayName ?: "Cliente PITAQUI" },
+                        email = cloud.email.ifBlank { user.email ?: "" },
+                        phone = cloud.phone.ifBlank { "+244 " }
+                    )
+                }.onFailure { err ->
+                    Log.w(TAG, "Cloud profile sync skipped: ${err.message}")
+                    if (cloudSync.isBootstrapAdmin()) {
+                        _currentRole.value = AppRole.ADMIN
+                    }
                 }
+            } finally {
+                if (syncingUid == uid) syncingUid = null
             }
         }
     }
@@ -233,6 +250,10 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onSignedOut() {
+        profileSyncJob?.cancel()
+        profileSyncJob = null
+        syncingUid = null
+        lastSyncedUid = null
         _isCloudSignedIn.value = false
         _currentRole.value = AppRole.CONSUMER
         viewModelScope.launch {
@@ -264,7 +285,6 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun deleteAccount(onComplete: () -> Unit) {
         viewModelScope.launch {
             repository.deleteAccount()
-            repository.ensureSeeded()
             _isCloudSignedIn.value = false
             _currentRole.value = AppRole.CONSUMER
             _snackbarMessage.value = "Dados locais eliminados."

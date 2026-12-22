@@ -156,10 +156,15 @@ fun DailyDishScreen(
             }
 
             if (dailyDishes.isEmpty()) {
+                val hasAnyDaily = menuItems.any { it.isDailyDish }
                 EmptyStateView(
                     icon = { Icon(Icons.Filled.LocalDining, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    title = "Sem pratos para este filtro",
-                    subtitle = "Altere os filtros para ver mais opções disponíveis hoje em Luanda."
+                    title = if (hasAnyDaily) "Sem pratos para este filtro" else "Sem pratos do dia publicados",
+                    subtitle = if (hasAnyDaily) {
+                        "Altere os filtros para ver mais opções disponíveis hoje."
+                    } else {
+                        "Assim que os restaurantes parceiros publicarem os seus pratos do dia, aparecerão aqui."
+                    }
                 )
             } else {
                 LazyColumn(

@@ -116,25 +116,6 @@ fun PitaquiBrandLogo(
 }
 
 @Composable
-fun DemoDataBadge(modifier: Modifier = Modifier) {
-    val extra = LocalPitaquiColors.current
-    Surface(
-        modifier = modifier,
-        color = extra.warningSoft,
-        shape = RoundedCornerShape(99.dp),
-        border = BorderStroke(1.dp, extra.warning.copy(alpha = 0.35f))
-    ) {
-        Text(
-            text = "Dados de demonstração",
-            style = MaterialTheme.typography.labelSmall,
-            color = extra.warning,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
 fun AvailabilityBadge(availability: DailyDishAvailability, modifier: Modifier = Modifier) {
     val extra = LocalPitaquiColors.current
     val (bg, fg) = when (availability) {

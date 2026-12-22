@@ -118,7 +118,7 @@ fun ProfileScreen(
                             Text(profile.fullName, style = MaterialTheme.typography.titleLarge)
                             Text(
                                 if (profile.isGuest && !isCloudSignedIn) "Modo visitante • ${profile.preferredLocation}"
-                                else "${profile.email.ifBlank { profile.phone }} • ${profile.preferredLocation}",
+                                else "${profile.email.ifBlank { profile.phone.ifBlank { "Conta PITAQUI" } }} • ${profile.preferredLocation}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extra.mutedText
                             )
@@ -161,7 +161,9 @@ fun ProfileScreen(
                                     }
                                 }
                             }
-                            Text(profile.culinaryPreferences, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (profile.culinaryPreferences.isNotBlank()) {
+                                Text(profile.culinaryPreferences, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
 
