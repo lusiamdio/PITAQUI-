@@ -1,0 +1,6 @@
+{
+  "name": "PITAQUI",
+  "description": "PITAQUI — Sua fome, nosso guia. Plataforma FoodTech para descobrir restaurantes, pratos do dia e reservar mesas em Luanda, Angola.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

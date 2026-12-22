@@ -1,0 +1,239 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+         request.auth.token.email == 'simao.lusimadio@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Schema Validators ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+             (!('preferredLocation' in data) || (data.preferredLocation is string && data.preferredLocation.size() <= 100)) &&
+             (!('culinaryPreferences' in data) || (data.culinaryPreferences is string && data.culinaryPreferences.size() <= 300)) &&
+             data.role in ['CONSUMER', 'BUSINESS', 'CORPORATE', 'ADMIN'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFavorite(data) {
+      return data.restaurantId is string && data.restaurantId.size() >= 1 && data.restaurantId.size() <= 64 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReservation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.code is string && data.code.size() >= 4 && data.code.size() <= 24 &&
+             data.restaurantId is int && data.restaurantId >= 0 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
+             data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+             data.guestPhone is string && data.guestPhone.size() >= 6 && data.guestPhone.size() <= 32 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+             data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 16 &&
+             data.partySize is int && data.partySize >= 1 && data.partySize <= 50 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+             data.status in ['PENDING', 'CONFIRMED', 'PROPOSED_CHANGE', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] &&
+             (!('proposedTimeSlot' in data) || data.proposedTimeSlot == null || (data.proposedTimeSlot is string && data.proposedTimeSlot.size() <= 16)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReview(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.restaurantId is int && data.restaurantId >= 0 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.foodRating is int && data.foodRating >= 1 && data.foodRating <= 5 &&
+             data.serviceRating is int && data.serviceRating >= 1 && data.serviceRating <= 5 &&
+             data.ambianceRating is int && data.ambianceRating >= 1 && data.ambianceRating <= 5 &&
+             data.valueRating is int && data.valueRating >= 1 && data.valueRating <= 5 &&
+             data.overallRating is number && data.overallRating >= 1 && data.overallRating <= 5 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 800 &&
+             data.flagged is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCorporateRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 140 &&
+             data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 32 &&
+             data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 80 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 140 &&
+             data.headcount is int && data.headcount >= 1 && data.headcount <= 5000 &&
+             data.budgetKz is int && data.budgetKz >= 0 &&
+             data.preferredDate is string && data.preferredDate.size() >= 1 && data.preferredDate.size() <= 60 &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 800)) &&
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 60 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 200 &&
+             data.target is string && data.target.size() >= 1 && data.target.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Admin Registry ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false; // Managed exclusively server-side / Firebase Console
+    }
+
+    // --- Private User Profiles (PII isolated; no self-assigned elevated roles) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'role', 'createdAt', 'updatedAt']) &&
+                       (incoming().role == 'CONSUMER' || isAdmin()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+                       (isOwner(userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().role == existing().role &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'updatedAt'])) ||
+                       (isAdmin() &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'role', 'updatedAt']))
+                     );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User Favorites subcollection
+      match /favorites/{restaurantId} {
+        allow get: if isValidId(userId) && isValidId(restaurantId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(restaurantId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['restaurantId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['restaurantId', 'createdAt']) &&
+                         isValidFavorite(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(restaurantId) && isOwner(userId);
+      }
+    }
+
+    // --- Reservations (owner-isolated; terminal states locked unless admin) ---
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (isSignedIn() && (existing().userId == request.auth.uid || isAdmin()));
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(reservationId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'code', 'restaurantId', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'code', 'restaurantId', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'notes', 'status', 'proposedTimeSlot', 'createdAt', 'updatedAt']) &&
+                       isValidReservation(incoming());
+
+      allow update: if isSignedIn() && isValidId(reservationId) && isValidReservation(incoming()) && (
+                       isAdmin() ||
+                       (existing().userId == request.auth.uid &&
+                        !(existing().status in ['COMPLETED', 'CANCELLED', 'NO_SHOW']) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timeSlot', 'proposedTimeSlot', 'updatedAt']) &&
+                        incoming().status in ['CANCELLED', 'CONFIRMED'])
+                     );
+
+      allow delete: if isValidId(reservationId) && (isAdmin());
+    }
+
+    // --- Reviews (signed-in read, author create, admin moderation) ---
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(reviewId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().flagged == false &&
+                       incoming().keys().hasAll(['userId', 'restaurantId', 'authorName', 'foodRating', 'serviceRating', 'ambianceRating', 'valueRating', 'overallRating', 'comment', 'flagged', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'restaurantId', 'authorName', 'foodRating', 'serviceRating', 'ambianceRating', 'valueRating', 'overallRating', 'comment', 'flagged', 'createdAt']) &&
+                       isValidReview(incoming());
+
+      allow update: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming()) && isAdmin() &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['flagged']);
+
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- Corporate B2B Requests (requester or admin only) ---
+    match /corporate_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'Em análise' &&
+                       incoming().keys().hasAll(['userId', 'companyName', 'contactName', 'phone', 'serviceType', 'restaurantName', 'headcount', 'budgetKz', 'preferredDate', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'companyName', 'contactName', 'phone', 'serviceType', 'restaurantName', 'headcount', 'budgetKz', 'preferredDate', 'details', 'status', 'createdAt']) &&
+                       isValidCorporateRequest(incoming());
+
+      allow update: if isSignedIn() && isValidId(requestId) && isValidCorporateRequest(incoming()) && isAdmin() &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // --- Immutable Admin Audit Logs ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isAdmin() &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['actorUid', 'actorRole', 'action', 'target', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorRole', 'action', 'target', 'createdAt']) &&
+                       isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

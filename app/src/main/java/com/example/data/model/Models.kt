@@ -1,0 +1,274 @@
+package com.example.data.model
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+object RestaurantCategories {
+    val all = listOf(
+        "Comida Tradicional",
+        "Churrascarias",
+        "Fast Food",
+        "Restaurantes",
+        "Pizzarias",
+        "Hambúrgueres",
+        "Peixe e Marisco",
+        "Cafetarias",
+        "Pastelarias",
+        "Internacional",
+        "Buffet",
+        "Catering"
+    )
+}
+
+object MenuCategories {
+    val all = listOf(
+        "Entradas",
+        "Pratos tradicionais",
+        "Pratos principais",
+        "Combos",
+        "Menus especiais",
+        "Sobremesas",
+        "Bebidas"
+    )
+}
+
+object LuandaLocations {
+    val neighborhoods = listOf(
+        "Ingombota — Luanda",
+        "Ilha do Cabo",
+        "Miramar",
+        "Talatona",
+        "Maianga",
+        "Alvalade",
+        "Kinaxixi",
+        "Kilamba"
+    )
+    val provinces = listOf(
+        "Luanda (Activa)",
+        "Benguela (Expansão)",
+        "Huíla (Expansão)",
+        "Cabinda (Expansão)",
+        "Huambo (Expansão)"
+    )
+}
+
+enum class ReservationStatus(val label: String) {
+    PENDING("Pendente"),
+    CONFIRMED("Confirmada"),
+    PROPOSED_CHANGE("Aguardando alteração"),
+    CHECKED_IN("Em check-in"),
+    COMPLETED("Concluída"),
+    CANCELLED("Cancelada"),
+    NO_SHOW("Não compareceu")
+}
+
+enum class DailyDishAvailability(val label: String) {
+    AVAILABLE("Disponível hoje"),
+    LOW_STOCK("Últimas unidades"),
+    SOLD_OUT("Esgotado")
+}
+
+enum class SubscriptionPlan(val label: String) {
+    STARTER("Starter"),
+    PROFESSIONAL("Professional"),
+    PREMIUM("Premium")
+}
+
+enum class AdminRole(val label: String) {
+    SUPER_ADMIN("Super Admin"),
+    ADMIN("Administrador"),
+    OPERATIONS("Gestor de Operações"),
+    FINANCE("Gestor Financeiro"),
+    MODERATOR("Moderador")
+}
+
+@Entity(tableName = "restaurants")
+data class RestaurantEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val ownerName: String,
+    val phone: String,
+    val email: String,
+    val nif: String = "",
+    val province: String = "Luanda",
+    val municipality: String,
+    val neighborhood: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val distanceKm: Double,
+    val category: String,
+    val specialty: String,
+    val description: String,
+    val openingHours: String,
+    val priceBand: String,
+    val avgPriceKz: Int,
+    val rating: Double,
+    val reviewCount: Int,
+    val isOpen: Boolean,
+    val isSponsored: Boolean = false,
+    val isApproved: Boolean = true,
+    val isSuspended: Boolean = false,
+    val imageKey: String,
+    val capacity: Int = 48,
+    val subscriptionPlan: String = SubscriptionPlan.PROFESSIONAL.name,
+    val viewsCount: Int = 120,
+    val isDemo: Boolean = true
+)
+
+@Entity(tableName = "menu_items")
+data class MenuItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val restaurantId: Long,
+    val restaurantName: String,
+    val category: String,
+    val name: String,
+    val description: String,
+    val priceKz: Int,
+    val isAvailable: Boolean = true,
+    val ingredients: String = "",
+    val allergens: String = "",
+    val imageKey: String,
+    val isDailyDish: Boolean = false,
+    val dailyStock: Int = 0,
+    val dailyTimeWindow: String = "11:30 — 15:30",
+    val dailyDateLabel: String = "Hoje",
+    val autoSoldOut: Boolean = true,
+    val isExpired: Boolean = false,
+    val viewsCount: Int = 40
+) {
+    fun computedAvailability(): DailyDishAvailability {
+        if (!isAvailable || isExpired || (isDailyDish && dailyStock <= 0)) {
+            return DailyDishAvailability.SOLD_OUT
+        }
+        return if (isDailyDish && dailyStock <= 5) {
+            DailyDishAvailability.LOW_STOCK
+        } else {
+            DailyDishAvailability.AVAILABLE
+        }
+    }
+}
+
+@Entity(tableName = "reservations")
+data class ReservationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val code: String,
+    val restaurantId: Long,
+    val restaurantName: String,
+    val guestName: String,
+    val guestPhone: String,
+    val dateLabel: String,
+    val timeSlot: String,
+    val partySize: Int,
+    val notes: String = "",
+    val status: String = ReservationStatus.PENDING.name,
+    val proposedTimeSlot: String? = null,
+    val instructions: String = "Apresente o código na recepção até 15 minutos após a hora marcada.",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "promotions")
+data class PromotionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val restaurantId: Long,
+    val restaurantName: String,
+    val title: String,
+    val subtitle: String,
+    val promoType: String,
+    val discountLabel: String,
+    val validUntil: String,
+    val active: Boolean = true,
+    val imageKey: String
+)
+
+@Entity(tableName = "reviews")
+data class ReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val restaurantId: Long,
+    val authorName: String,
+    val foodRating: Int,
+    val serviceRating: Int,
+    val ambianceRating: Int,
+    val valueRating: Int,
+    val overallRating: Double,
+    val comment: String,
+    val verified: Boolean = true,
+    val flagged: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val restaurantId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "notifications")
+data class NotificationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String,
+    val category: String,
+    val timeLabel: String,
+    val isRead: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "corporate_requests")
+data class CorporateRequestEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val companyName: String,
+    val contactName: String,
+    val phone: String,
+    val serviceType: String,
+    val restaurantName: String,
+    val headcount: Int,
+    val budgetKz: Int,
+    val preferredDate: String,
+    val details: String,
+    val status: String = "Em análise",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "audit_logs")
+data class AuditLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val actorRole: String,
+    val action: String,
+    val target: String,
+    val timeLabel: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "subscription_configs")
+data class SubscriptionConfigEntity(
+    @PrimaryKey val planKey: String,
+    val displayName: String,
+    val monthlyPriceKz: Int,
+    val freeTrialDays: Int,
+    val summary: String
+)
+
+data class UserProfile(
+    val isOnboardingDone: Boolean = false,
+    val isSignedIn: Boolean = false,
+    val isGuest: Boolean = true,
+    val fullName: String = "Visitante",
+    val email: String = "",
+    val phone: String = "+244 ",
+    val preferredLocation: String = "Ingombota — Luanda",
+    val culinaryPreferences: String = "Comida Tradicional, Peixe e Marisco",
+    val notifyReservations: Boolean = true,
+    val notifyDailyDishes: Boolean = true,
+    val notifyPromotions: Boolean = true,
+    val darkMode: Boolean = false
+)
+
+data class AiMessage(
+    val id: String,
+    val isUser: Boolean,
+    val text: String,
+    val suggestedRestaurants: List<RestaurantEntity> = emptyList(),
+    val suggestedDishes: List<MenuItemEntity> = emptyList(),
+    val isPlaceholderResponse: Boolean = false
+)

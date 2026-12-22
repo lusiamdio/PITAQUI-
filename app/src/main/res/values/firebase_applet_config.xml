@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-pitaqui-075ebc94-785a-411e-83c6-ebe0d4f8e227</string>
+    <string name="recaptcha_site_key" translatable="false">6LfJdU4uAAAAAL4jBaWi8KMKkZuxeShzuGlMZ6Tc</string>
+</resources>

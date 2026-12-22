@@ -1,0 +1,411 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.example.data.model.DailyDishAvailability
+import com.example.data.model.MenuItemEntity
+import com.example.data.model.PromotionEntity
+import com.example.data.model.RestaurantCategories
+import com.example.data.model.RestaurantEntity
+import com.example.ui.components.EmptyStateView
+import com.example.ui.components.RestaurantCard
+import com.example.ui.theme.LocalPitaquiColors
+import kotlin.math.roundToInt
+
+@Composable
+fun DiscoverScreen(
+    restaurants: List<RestaurantEntity>,
+    menuItems: List<MenuItemEntity>,
+    promotions: List<PromotionEntity>,
+    favoriteIds: Set<Long>,
+    searchQuery: String,
+    selectedCategory: String,
+    onSearchChange: (String) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onRestaurantClick: (Long) -> Unit,
+    onReserveClick: (Long) -> Unit
+) {
+    val extra = LocalPitaquiColors.current
+    var isMapView by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf("Próximo de mim") }
+    var selectedMapRestaurantId by remember { mutableStateOf<Long?>(null) }
+
+    val quickFilters = listOf(
+        "Próximo de mim",
+        "Aberto agora",
+        "Menor preço",
+        "Mais bem avaliados",
+        "Prato do dia",
+        "Promoções"
+    )
+
+    val filtered = remember(restaurants, menuItems, promotions, searchQuery, selectedCategory, activeFilter) {
+        val dailyRestIds = menuItems
+            .filter { it.isDailyDish && it.computedAvailability() != DailyDishAvailability.SOLD_OUT }
+            .map { it.restaurantId }.toSet()
+        val promoRestIds = promotions.filter { it.active }.map { it.restaurantId }.toSet()
+
+        restaurants
+            .filter { it.isApproved && !it.isSuspended }
+            .filter { r ->
+                if (searchQuery.isBlank()) true
+                else {
+                    val q = searchQuery.lowercase()
+                    r.name.lowercase().contains(q) ||
+                        r.category.lowercase().contains(q) ||
+                        r.neighborhood.lowercase().contains(q) ||
+                        r.specialty.lowercase().contains(q) ||
+                        menuItems.any { it.restaurantId == r.id && it.name.lowercase().contains(q) }
+                }
+            }
+            .filter { r ->
+                if (selectedCategory == "Todos") true else r.category == selectedCategory
+            }
+            .filter { r ->
+                when (activeFilter) {
+                    "Aberto agora" -> r.isOpen
+                    "Prato do dia" -> r.id in dailyRestIds
+                    "Promoções" -> r.id in promoRestIds
+                    else -> true
+                }
+            }
+            .let { list ->
+                when (activeFilter) {
+                    "Menor preço" -> list.sortedBy { it.avgPriceKz }
+                    "Mais bem avaliados" -> list.sortedByDescending { it.rating }
+                    else -> list.sortedBy { it.distanceKm }
+                }
+            }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Descobrir Restaurantes", style = MaterialTheme.typography.headlineMedium)
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("Pesquisar restaurante, prato ou bairro...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Limpar pesquisa")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("discover_search_input")
+            )
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !isMapView,
+                    onClick = { isMapView = false },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = { Icon(Icons.Filled.FormatListBulleted, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("discover_list_toggle")
+                ) {
+                    Text("Lista (${filtered.size})")
+                }
+                SegmentedButton(
+                    selected = isMapView,
+                    onClick = { isMapView = true },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = { Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("discover_map_toggle")
+                ) {
+                    Text("Mapa Luanda")
+                }
+            }
+        }
+
+        // Quick filters
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(quickFilters) { filter ->
+                FilterChip(
+                    selected = activeFilter == filter,
+                    onClick = { activeFilter = filter },
+                    label = { Text(filter) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+
+        // Category filter chips
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(listOf("Todos") + RestaurantCategories.all) { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { onCategoryChange(cat) },
+                    label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            EmptyStateView(
+                icon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                title = "Nenhum restaurante encontrado",
+                subtitle = "Experimente limpar os filtros ou pesquisar outro prato em Luanda.",
+                actionLabel = "Limpar filtros",
+                onAction = {
+                    onSearchChange("")
+                    onCategoryChange("Todos")
+                    activeFilter = "Próximo de mim"
+                }
+            )
+        } else if (!isMapView) {
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(filtered, key = { it.id }) { rest ->
+                    RestaurantCard(
+                        restaurant = rest,
+                        isFavorite = rest.id in favoriteIds,
+                        onToggleFavorite = { onToggleFavorite(rest.id) },
+                        onViewClick = { onRestaurantClick(rest.id) },
+                        onReserveClick = { onReserveClick(rest.id) }
+                    )
+                }
+            }
+        } else {
+            // Interactive schematic map of Luanda Bay & neighborhoods
+            val activeRest = filtered.find { it.id == selectedMapRestaurantId } ?: filtered.first()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.dp, extra.cardBorder),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            // Land background
+                            drawRect(color = Color(0xFFF3EFE8))
+                            // Atlantic Ocean / Baía de Luanda
+                            val seaPath = Path().apply {
+                                moveTo(0f, 0f)
+                                lineTo(size.width * 0.48f, 0f)
+                                cubicTo(
+                                    size.width * 0.36f, size.height * 0.25f,
+                                    size.width * 0.56f, size.height * 0.48f,
+                                    size.width * 0.25f, size.height * 0.72f
+                                )
+                                lineTo(0f, size.height)
+                                close()
+                            }
+                            drawPath(seaPath, color = Color(0xFFCDE6F5))
+                            // Main roads schematic
+                            val roadColor = Color(0xFFFFFFFF)
+                            drawLine(roadColor, Offset(size.width * 0.45f, 0f), Offset(size.width * 0.85f, size.height), strokeWidth = 10f)
+                            drawLine(roadColor, Offset(size.width * 0.2f, size.height * 0.3f), Offset(size.width, size.height * 0.36f), strokeWidth = 8f)
+                            drawLine(roadColor, Offset(size.width * 0.3f, size.height * 0.62f), Offset(size.width, size.height * 0.58f), strokeWidth = 8f)
+                            drawLine(roadColor, Offset(size.width * 0.58f, 0f), Offset(size.width * 0.52f, size.height), strokeWidth = 7f)
+                        }
+
+                        // Map header badge
+                        Surface(
+                            color = Color.White.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                        ) {
+                            Text(
+                                "Mapa esquemático de Luanda (${filtered.size} locais)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF171717),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        // Interactive pins mapped from restaurant coords
+                        filtered.forEachIndexed { index, rest ->
+                            val relX = when (rest.neighborhood) {
+                                "Ilha do Cabo" -> 0.34f
+                                "Ingombota" -> 0.54f
+                                "Miramar" -> 0.72f
+                                "Maianga" -> 0.60f
+                                "Alvalade" -> 0.68f
+                                "Talatona" -> 0.44f
+                                "Kilamba" -> 0.78f
+                                else -> 0.50f + (index % 3) * 0.12f
+                            }
+                            val relY = when (rest.neighborhood) {
+                                "Ilha do Cabo" -> 0.16f
+                                "Miramar" -> 0.24f
+                                "Ingombota" -> 0.34f
+                                "Maianga" -> 0.44f
+                                "Alvalade" -> 0.50f
+                                "Talatona" -> 0.62f
+                                "Kilamba" -> 0.58f
+                                else -> 0.28f + (index % 4) * 0.11f
+                            }
+                            val isSelected = activeRest.id == rest.id
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset {
+                                            IntOffset(
+                                                (relX * 720).roundToInt(),
+                                                (relY * 860).roundToInt()
+                                            )
+                                        }
+                                        .clickable { selectedMapRestaurantId = rest.id },
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF171717),
+                                    shape = CircleShape,
+                                    shadowElevation = if (isSelected) 8.dp else 3.dp,
+                                    border = BorderStroke(2.dp, Color.White)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.LocationOn,
+                                            contentDescription = rest.name,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "${rest.rating}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Selected restaurant preview card floating at bottom of map
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.fillMaxWidth().clickable { onRestaurantClick(activeRest.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(activeRest.name, style = MaterialTheme.typography.titleMedium)
+                                        Text("${activeRest.neighborhood} • ${activeRest.distanceKm} km • ★ ${activeRest.rating}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                        Text(activeRest.priceBand, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.size(8.dp))
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.clickable { onReserveClick(activeRest.id) }
+                                    ) {
+                                        Text(
+                                            "Reservar",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

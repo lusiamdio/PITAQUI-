@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "CloudUserProfile": {
+      "title": "CloudUserProfile",
+      "description": "Private user account profile scoped to the authenticated user UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string", "description": "Angolan phone number (+244)" },
+        "preferredLocation": { "type": "string" },
+        "culinaryPreferences": { "type": "string" },
+        "role": { "type": "string", "enum": ["CONSUMER", "BUSINESS", "CORPORATE", "ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "CloudFavorite": {
+      "title": "CloudFavorite",
+      "description": "Restaurant favorite saved under a user subcollection.",
+      "type": "object",
+      "properties": {
+        "restaurantId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restaurantId", "createdAt"]
+    },
+    "CloudReservation": {
+      "title": "CloudReservation",
+      "description": "Table reservation request scoped to userId with server timestamps.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "code": { "type": "string" },
+        "restaurantId": { "type": "integer" },
+        "restaurantName": { "type": "string" },
+        "guestName": { "type": "string" },
+        "guestPhone": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "partySize": { "type": "integer" },
+        "notes": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CONFIRMED", "PROPOSED_CHANGE", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"]
+        },
+        "proposedTimeSlot": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "code", "restaurantId", "restaurantName", "guestName", "guestPhone", "dateLabel", "timeSlot", "partySize", "status", "createdAt", "updatedAt"]
+    },
+    "CloudReview": {
+      "title": "CloudReview",
+      "description": "Verified restaurant review created by authenticated consumer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "restaurantId": { "type": "integer" },
+        "authorName": { "type": "string" },
+        "foodRating": { "type": "integer" },
+        "serviceRating": { "type": "integer" },
+        "ambianceRating": { "type": "integer" },
+        "valueRating": { "type": "integer" },
+        "overallRating": { "type": "number" },
+        "comment": { "type": "string" },
+        "flagged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "restaurantId", "authorName", "foodRating", "serviceRating", "ambianceRating", "valueRating", "overallRating", "comment", "flagged", "createdAt"]
+    },
+    "CloudCorporateRequest": {
+      "title": "CloudCorporateRequest",
+      "description": "B2B corporate catering and collective meal request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "contactName": { "type": "string" },
+        "phone": { "type": "string" },
+        "serviceType": { "type": "string" },
+        "restaurantName": { "type": "string" },
+        "headcount": { "type": "integer" },
+        "budgetKz": { "type": "integer" },
+        "preferredDate": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "companyName", "contactName", "phone", "serviceType", "restaurantName", "headcount", "budgetKz", "preferredDate", "status", "createdAt"]
+    },
+    "CloudAuditLog": {
+      "title": "CloudAuditLog",
+      "description": "Admin-only audit trail entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CloudUserProfile" },
+      "description": "Private authenticated user profile."
+    },
+    "/users/{userId}/favorites/{restaurantId}": {
+      "schema": { "$ref": "#/entities/CloudFavorite" },
+      "description": "User-saved restaurant favorites."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/CloudReservation" },
+      "description": "Table reservations isolated by userId (admins can manage all)."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CloudReview" },
+      "description": "Restaurant reviews authored by signed-in users; moderated by admins."
+    },
+    "/corporate_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/CloudCorporateRequest" },
+      "description": "Corporate B2B meal/catering proposals scoped to requester or admin."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudAuditLog" },
+      "description": "Immutable admin-only audit log entries."
+    }
+  }
+}

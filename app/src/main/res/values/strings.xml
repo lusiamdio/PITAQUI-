@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">PITAQUI</string>
+    <string name="app_slogan">Sua fome, nosso guia.</string>
+    <string name="demo_data_badge">Dados de demonstração</string>
+    <string name="nav_home">Início</string>
+    <string name="nav_discover">Descobrir</string>
+    <string name="nav_daily">Prato do Dia</string>
+    <string name="nav_reservations">Reservas</string>
+    <string name="nav_profile">Perfil</string>
+    <string name="search_placeholder">Que prato procura hoje?</string>
+    <string name="hero_title">Está com fome?\nDescubra onde comer.</string>
+    <string name="ai_banner_title">PITAQUI AI</string>
+    <string name="ai_banner_subtitle">Sugestões inteligentes pelo seu orçamento em Kz</string>
+    <string name="ai_firebase_notice">Nota: Para ligar o PITAQUI AI ao Gemini em tempo real na nuvem, active o Firebase. De momento são apresentadas respostas de demonstração baseadas no catálogo local.</string>
+    <string name="onboarding_1_title">Descubra onde comer.</string>
+    <string name="onboarding_1_body">Explore os melhores restaurantes de Luanda por bairro, especialidade e ambiente.</string>
+    <string name="onboarding_2_title">Compare pratos e preços.</string>
+    <string name="onboarding_2_body">Veja o Prato do Dia em tempo real, preços em Kwanzas (Kz) e compare antes de sair.</string>
+    <string name="onboarding_3_title">Reserve a sua mesa sem complicações.</string>
+    <string name="onboarding_3_body">Escolha data, hora e número de pessoas e acompanhe a confirmação pelo restaurante.</string>
+    <string name="btn_start">Começar</string>
+    <string name="btn_sign_in">Entrar</string>
+    <string name="btn_create_account">Criar conta</string>
+    <string name="btn_guest">Explorar como visitante</string>
+    <string name="btn_reserve">Reservar</string>
+    <string name="btn_view_restaurant">Ver restaurante</string>
+</resources>
