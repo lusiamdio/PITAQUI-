@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -55,6 +57,7 @@ import com.example.data.model.SubscriptionConfigEntity
 import com.example.data.repository.AppRole
 import com.example.data.repository.CloudUserProfile
 import com.example.ui.components.formatKz
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -76,6 +79,7 @@ fun AdminDashboardScreen(
     onBack: () -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf(
         tr("Overview", "Visão Geral", "Vue d'ensemble"),
@@ -90,12 +94,18 @@ fun AdminDashboardScreen(
 
     val pendingCount = restaurants.count { !it.isApproved }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = windowSize.contentMaxWidth)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -138,13 +148,22 @@ fun AdminDashboardScreen(
             when (selectedTab) {
                 0 -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiCard(tr("Restaurants", "Restaurantes", "Restaurants"), "${restaurants.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            KpiCard(tr("Pending", "Pendentes", "En attente"), "$pendingCount", extra.warningSoft, extra.warning, Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiCard(tr("Bookings", "Reservas", "Réservations"), "${reservations.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
-                            KpiCard(tr("Reviews", "Avaliações", "Avis"), "${reviews.size}", extra.successSoft, extra.success, Modifier.weight(1f))
+                        if (windowSize.isWide) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                KpiCard(tr("Restaurants", "Restaurantes", "Restaurants"), "${restaurants.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                KpiCard(tr("Pending", "Pendentes", "En attente"), "$pendingCount", extra.warningSoft, extra.warning, Modifier.weight(1f))
+                                KpiCard(tr("Bookings", "Reservas", "Réservations"), "${reservations.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                                KpiCard(tr("Reviews", "Avaliações", "Avis"), "${reviews.size}", extra.successSoft, extra.success, Modifier.weight(1f))
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                KpiCard(tr("Restaurants", "Restaurantes", "Restaurants"), "${restaurants.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                KpiCard(tr("Pending", "Pendentes", "En attente"), "$pendingCount", extra.warningSoft, extra.warning, Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                KpiCard(tr("Bookings", "Reservas", "Réservations"), "${reservations.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                                KpiCard(tr("Reviews", "Avaliações", "Avis"), "${reviews.size}", extra.successSoft, extra.success, Modifier.weight(1f))
+                            }
                         }
                         Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -331,6 +350,7 @@ fun AdminDashboardScreen(
                     }
                 }
             }
+        }
         }
     }
 

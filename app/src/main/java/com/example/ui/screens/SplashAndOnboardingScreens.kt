@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.LanguageSwitchPill
 import com.example.ui.components.PitaquiBrandLogo
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.tr
@@ -224,6 +227,208 @@ fun OnboardingScreen(
         }
     }
     val pagerState = rememberPagerState(pageCount = { slides.size })
+    val windowSize = LocalWindowSizeClass.current
+
+    if (windowSize.isWide) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF141414))
+        ) {
+            // Left Editorial Photo Pager
+            Box(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight()
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    val slide = slides[page]
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(slide.imageRes),
+                            contentDescription = slide.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Black.copy(alpha = 0.42f),
+                                            Color.Black.copy(alpha = 0.12f),
+                                            Color.Black.copy(alpha = 0.85f)
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 36.dp, vertical = 40.dp)
+                                .widthIn(max = 520.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = slide.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                            Text(
+                                text = slide.title,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = slide.body,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(horizontal = 28.dp, vertical = 20.dp)
+                ) {
+                    PitaquiBrandLogo(darkText = false, compact = false)
+                }
+            }
+
+            // Right Dark Action & Language Panel
+            Column(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight()
+                    .background(Color(0xFF171717))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 32.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LanguageSwitchPill(onSelectLanguage = onSelectLanguage, darkSurface = true)
+                    Spacer(Modifier.width(6.dp))
+                    TextButton(onClick = onExploreAsGuest, modifier = Modifier.testTag("onboarding_skip")) {
+                        Text(tr("Skip", "Saltar", "Passer"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(slides.size) { index ->
+                            val selected = pagerState.currentPage == index
+                            Box(
+                                modifier = Modifier
+                                    .height(8.dp)
+                                    .width(if (selected) 28.dp else 8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else Color.White.copy(alpha = 0.35f)
+                                    )
+                            )
+                        }
+                    }
+                    Text(
+                        text = tr("Your hunger, our guide.", "Sua fome, nosso guia.", "Votre faim, notre guide."),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onCreateAccount,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("onboarding_start_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text(
+                            tr("Get Started / Create Account", "Começar / Criar conta", "Commencer / Créer un compte"),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onStartAuth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("onboarding_login_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
+                    ) {
+                        Text(tr("Sign In", "Entrar", "Connexion"), color = Color.White, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onExploreAsGuest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("onboarding_guest_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+                    ) {
+                        Text(tr("Explore as guest", "Explorar visitante", "Explorer en invité"), color = Color.White, maxLines = 1)
+                    }
+                    TextButton(
+                        onClick = onRestaurantPartner,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("onboarding_partner_btn")
+                    ) {
+                        Text(
+                            text = tr(
+                                "Restaurant Partner? Launch your storefront →",
+                                "Parceiro Restaurante? Lance a sua loja →",
+                                "Partenaire Restaurant ? Lancez votre vitrine →"
+                            ),
+                            color = Color(0xFFFCD34D),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Text(
+                    text = "EN • PT • FR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.5f)
+                )
+            }
+        }
+        return
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         HorizontalPager(

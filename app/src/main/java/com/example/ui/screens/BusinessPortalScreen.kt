@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -85,6 +86,7 @@ import com.example.ui.components.AvailabilityBadge
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ReservationStatusBadge
 import com.example.ui.components.formatKz
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -115,6 +117,7 @@ fun BusinessPortalScreen(
     onRegisterRestaurant: (RestaurantEntity) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     val managed = remember(restaurants, currentCloudUid) {
         val owned = if (currentCloudUid.isNotBlank()) restaurants.filter { it.ownerUid == currentCloudUid } else emptyList()
         val live = restaurants.filter { it.isApproved }
@@ -151,12 +154,18 @@ fun BusinessPortalScreen(
     var showAddPromoDialog by remember { mutableStateOf(false) }
     var proposeDialogRes by remember { mutableStateOf<ReservationEntity?>(null) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = windowSize.contentMaxWidth)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -334,13 +343,22 @@ fun BusinessPortalScreen(
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KpiCard(tr("Live Orders", "Pedidos", "Commandes"), "${restOrders.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                KpiCard(tr("Paid Revenue", "Receita Paga", "Revenus payés"), formatKz(paidRevenue), extra.successSoft, extra.success, Modifier.weight(1f))
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KpiCard(tr("Bookings", "Reservas", "Réservations"), "${restRes.size + restCloudRes.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
-                                KpiCard(tr("Confirmed", "Confirmadas", "Confirmées"), "$confirmed", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                            if (windowSize.isWide) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    KpiCard(tr("Live Orders", "Pedidos", "Commandes"), "${restOrders.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    KpiCard(tr("Paid Revenue", "Receita Paga", "Revenus payés"), formatKz(paidRevenue), extra.successSoft, extra.success, Modifier.weight(1f))
+                                    KpiCard(tr("Bookings", "Reservas", "Réservations"), "${restRes.size + restCloudRes.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                                    KpiCard(tr("Confirmed", "Confirmadas", "Confirmées"), "$confirmed", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    KpiCard(tr("Live Orders", "Pedidos", "Commandes"), "${restOrders.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    KpiCard(tr("Paid Revenue", "Receita Paga", "Revenus payés"), formatKz(paidRevenue), extra.successSoft, extra.success, Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    KpiCard(tr("Bookings", "Reservas", "Réservations"), "${restRes.size + restCloudRes.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                                    KpiCard(tr("Confirmed", "Confirmadas", "Confirmées"), "$confirmed", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                }
                             }
                             // Storefront Readiness Checklist
                             Card(
@@ -648,6 +666,7 @@ fun BusinessPortalScreen(
                     }
                 }
             }
+        }
         }
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +79,7 @@ import com.example.ui.components.PaymentStatusBadge
 import com.example.ui.components.formatKz
 import com.example.ui.components.localizeFulfillment
 import com.example.ui.components.localizeOrderStatus
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -90,14 +92,21 @@ fun OrderTrackingScreen(
 ) {
     val extra = LocalPitaquiColors.current
     val context = LocalContext.current
+    val windowSize = LocalWindowSizeClass.current
     var paymentRefInput by remember(order?.id) { mutableStateOf(order?.paymentReference.orEmpty()) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = windowSize.contentMaxWidth)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,314 +155,343 @@ fun OrderTrackingScreen(
         val progress = order.deliveryProgress()
         val remainingKm = order.remainingDistanceKm()
 
+        val etaCard: @Composable () -> Unit = {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extra.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                when (order.orderStatus) {
+                                    OrderStatus.DELIVERED -> tr("Delivered", "Entregue", "Livré")
+                                    OrderStatus.CANCELLED -> tr("Order cancelled", "Pedido cancelado", "Commande annulée")
+                                    else -> "~${order.etaMinutes} min ETA"
+                                },
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                "${localizeFulfillment(order.fulfillmentType)} • ${localizeOrderStatus(order.orderStatus)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.mutedText
+                            )
+                        }
+                        OrderStatusBadge(order.orderStatus)
+                    }
+
+                    LiveDeliveryRouteCanvas(
+                        progress = progress,
+                        isCancelled = order.orderStatus == OrderStatus.CANCELLED,
+                        hasLiveGps = order.courierLat != null && order.courierLng != null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (windowSize.isExpanded) 260.dp else 180.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Text(order.restaurantName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (remainingKm != null) {
+                            Text(
+                                tr("$remainingKm km away", "A $remainingKm km", "À $remainingKm km"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.info,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                if (order.fulfillmentType == FulfillmentType.DELIVERY) {
+                                    tr("Awaiting courier GPS", "A aguardar GPS do estafeta", "En attente du GPS livreur")
+                                } else {
+                                    localizeFulfillment(order.fulfillmentType)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.mutedText
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val courierCard: @Composable () -> Unit = {
+            if (order.courierName.isNotBlank() || order.courierPhone.isNotBlank()) {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, extra.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(color = extra.infoSoft, shape = CircleShape, modifier = Modifier.size(44.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.DeliveryDining, contentDescription = null, tint = extra.info)
+                                }
+                            }
+                            Column {
+                                Text(
+                                    order.courierName.ifBlank { tr("Assigned Courier", "Estafeta Atribuído", "Livreur assigné") },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (order.courierLat != null && order.courierLng != null) {
+                                        tr("Sharing live GPS location", "A partilhar GPS em tempo real", "Partage GPS en direct")
+                                    } else {
+                                        tr("Courier assigned to your order", "Estafeta atribuído ao seu pedido", "Livreur assigné à votre commande")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
+                            }
+                        }
+                        if (order.courierPhone.isNotBlank()) {
+                            IconButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${order.courierPhone}"))
+                                    context.startActivity(intent)
+                                }
+                            ) {
+                                Icon(Icons.Filled.Call, contentDescription = tr("Call courier", "Ligar ao estafeta", "Appeler le livreur"), tint = extra.success)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val paymentCard: @Composable () -> Unit = {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extra.cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Payments, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(order.paymentMethod.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        PaymentStatusBadge(order.paymentStatus)
+                    }
+
+                    if (order.paymentReference.isNotBlank()) {
+                        Text(
+                            tr("Reference: ${order.paymentReference}", "Referência: ${order.paymentReference}", "Référence : ${order.paymentReference}"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                    }
+
+                    if (order.paymentStatus == PaymentStatus.PENDING &&
+                        order.paymentMethod != PaymentMethod.CASH &&
+                        order.orderStatus != OrderStatus.CANCELLED
+                    ) {
+                        OutlinedTextField(
+                            value = paymentRefInput,
+                            onValueChange = { paymentRefInput = it },
+                            label = { Text(tr("Enter payment / MCX reference", "Insira a referência de pagamento", "Saisissez la référence de paiement")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("tracking_payment_ref_input")
+                        )
+                        Button(
+                            onClick = { onSubmitPaymentReference(order.id, paymentRefInput) },
+                            enabled = paymentRefInput.trim().length >= 3,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tracking_submit_ref_btn")
+                        ) {
+                            Text(tr("Send payment proof to restaurant", "Enviar comprovativo ao restaurante", "Envoyer la preuve au restaurant"), color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+
+        val timelineCard: @Composable () -> Unit = {
+            val steps = remember(order.fulfillmentType) {
+                if (order.fulfillmentType == FulfillmentType.DELIVERY) {
+                    listOf(
+                        OrderStatus.PLACED,
+                        OrderStatus.ACCEPTED,
+                        OrderStatus.PREPARING,
+                        OrderStatus.READY,
+                        OrderStatus.OUT_FOR_DELIVERY,
+                        OrderStatus.DELIVERED
+                    )
+                } else {
+                    listOf(
+                        OrderStatus.PLACED,
+                        OrderStatus.ACCEPTED,
+                        OrderStatus.PREPARING,
+                        OrderStatus.READY,
+                        OrderStatus.DELIVERED
+                    )
+                }
+            }
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extra.cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Live Progress", "Progresso ao Vivo", "Avancement en direct"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    steps.forEach { step ->
+                        val reached = order.orderStatus != OrderStatus.CANCELLED && order.orderStatus.stepIndex >= step.stepIndex
+                        val isCurrent = order.orderStatus == step
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (reached) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = localizeOrderStatus(step),
+                                tint = when {
+                                    isCurrent -> MaterialTheme.colorScheme.primary
+                                    reached -> extra.success
+                                    else -> extra.mutedText.copy(alpha = 0.5f)
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = localizeOrderStatus(step),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.ExtraBold else if (reached) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (reached) MaterialTheme.colorScheme.onSurface else extra.mutedText
+                            )
+                            if (isCurrent && order.orderStatus != OrderStatus.DELIVERED) {
+                                Spacer(Modifier.weight(1f))
+                                Text(tr("Now", "Agora", "En cours"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val summaryCard: @Composable () -> Unit = {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extra.cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text(
+                            tr(
+                                "Order Summary (${order.itemCount} items)",
+                                "Resumo do Pedido (${order.itemCount} itens)",
+                                "Récapitulatif (${order.itemCount} articles)"
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(order.itemsSummary, style = MaterialTheme.typography.bodySmall)
+                    if (order.deliveryAddress.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(15.dp))
+                            Text(order.deliveryAddress, style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                        }
+                    }
+                    if (order.notes.isNotBlank()) {
+                        Text(tr("Notes: ${order.notes}", "Notas: ${order.notes}", "Notes : ${order.notes}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    }
+                    HorizontalDivider()
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("Subtotal", "Subtotal", "Sous-total"), style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                        Text(formatKz(order.subtotalKz), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (order.fulfillmentType == FulfillmentType.DELIVERY) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(tr("Delivery", "Entrega", "Livraison"), style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                            Text(
+                                if (order.deliveryFeeKz == 0) tr("Free", "Grátis", "Gratuit") else formatKz(order.deliveryFeeKz),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Total", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                        Text(formatKz(order.totalKz), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+                    }
+                    if (order.orderStatus == OrderStatus.PLACED) {
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = { onCancelOrder(order.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text(tr("Cancel Order", "Cancelar Pedido", "Annuler la commande"), color = extra.danger)
+                        }
+                    }
+                }
+            }
+        }
+
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // Hero ETA & Status card
-            item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, extra.cardBorder)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    when (order.orderStatus) {
-                                        OrderStatus.DELIVERED -> tr("Delivered", "Entregue", "Livré")
-                                        OrderStatus.CANCELLED -> tr("Order cancelled", "Pedido cancelado", "Commande annulée")
-                                        else -> "~${order.etaMinutes} min ETA"
-                                    },
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "${localizeFulfillment(order.fulfillmentType)} • ${localizeOrderStatus(order.orderStatus)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extra.mutedText
-                                )
-                            }
-                            OrderStatusBadge(order.orderStatus)
-                        }
-
-                        // Real-time Delivery Route Canvas
-                        LiveDeliveryRouteCanvas(
-                            progress = progress,
-                            isCancelled = order.orderStatus == OrderStatus.CANCELLED,
-                            hasLiveGps = order.courierLat != null && order.courierLng != null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                Text(order.restaurantName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                            if (remainingKm != null) {
-                                Text(
-                                    tr("$remainingKm km away", "A $remainingKm km", "À $remainingKm km"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = extra.info,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
-                                Text(
-                                    if (order.fulfillmentType == FulfillmentType.DELIVERY) {
-                                        tr("Awaiting courier GPS", "A aguardar GPS do estafeta", "En attente du GPS livreur")
-                                    } else {
-                                        localizeFulfillment(order.fulfillmentType)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = extra.mutedText
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Courier Card (shown once assigned)
-            if (order.courierName.isNotBlank() || order.courierPhone.isNotBlank()) {
+            if (windowSize.isExpanded) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, extra.cardBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.weight(1.1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Surface(color = extra.infoSoft, shape = CircleShape, modifier = Modifier.size(44.dp)) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.DeliveryDining, contentDescription = null, tint = extra.info)
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        order.courierName.ifBlank { tr("Assigned Courier", "Estafeta Atribuído", "Livreur assigné") },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        if (order.courierLat != null && order.courierLng != null) {
-                                            tr("Sharing live GPS location", "A partilhar GPS em tempo real", "Partage GPS en direct")
-                                        } else {
-                                            tr("Courier assigned to your order", "Estafeta atribuído ao seu pedido", "Livreur assigné à votre commande")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = extra.mutedText
-                                    )
-                                }
-                            }
-                            if (order.courierPhone.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${order.courierPhone}"))
-                                        context.startActivity(intent)
-                                    }
-                                ) {
-                                    Icon(Icons.Filled.Call, contentDescription = tr("Call courier", "Ligar ao estafeta", "Appeler le livreur"), tint = extra.success)
-                                }
-                            }
+                            etaCard()
+                            courierCard()
                         }
-                    }
-                }
-            }
-
-            // Payment Status & Reference Submission
-            item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, extra.cardBorder)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Filled.Payments, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text(order.paymentMethod.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            }
-                            PaymentStatusBadge(order.paymentStatus)
-                        }
-
-                        if (order.paymentReference.isNotBlank()) {
-                            Text(
-                                tr("Reference: ${order.paymentReference}", "Referência: ${order.paymentReference}", "Référence : ${order.paymentReference}"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extra.mutedText
-                            )
-                        }
-
-                        if (order.paymentStatus == PaymentStatus.PENDING &&
-                            order.paymentMethod != PaymentMethod.CASH &&
-                            order.orderStatus != OrderStatus.CANCELLED
-                        ) {
-                            OutlinedTextField(
-                                value = paymentRefInput,
-                                onValueChange = { paymentRefInput = it },
-                                label = { Text(tr("Enter payment / MCX reference", "Insira a referência de pagamento", "Saisissez la référence de paiement")) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("tracking_payment_ref_input")
-                            )
-                            Button(
-                                onClick = { onSubmitPaymentReference(order.id, paymentRefInput) },
-                                enabled = paymentRefInput.trim().length >= 3,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tracking_submit_ref_btn")
-                            ) {
-                                Text(tr("Send payment proof to restaurant", "Enviar comprovativo ao restaurante", "Envoyer la preuve au restaurant"), color = Color.White)
-                            }
+                            paymentCard()
+                            timelineCard()
+                            summaryCard()
                         }
                     }
                 }
+            } else {
+                item { etaCard() }
+                if (order.courierName.isNotBlank() || order.courierPhone.isNotBlank()) {
+                    item { courierCard() }
+                }
+                item { paymentCard() }
+                item { timelineCard() }
+                item { summaryCard() }
             }
-
-            // Live Step-by-Step Timeline
-            item {
-                val steps = remember(order.fulfillmentType) {
-                    if (order.fulfillmentType == FulfillmentType.DELIVERY) {
-                        listOf(
-                            OrderStatus.PLACED,
-                            OrderStatus.ACCEPTED,
-                            OrderStatus.PREPARING,
-                            OrderStatus.READY,
-                            OrderStatus.OUT_FOR_DELIVERY,
-                            OrderStatus.DELIVERED
-                        )
-                    } else {
-                        listOf(
-                            OrderStatus.PLACED,
-                            OrderStatus.ACCEPTED,
-                            OrderStatus.PREPARING,
-                            OrderStatus.READY,
-                            OrderStatus.DELIVERED
-                        )
-                    }
-                }
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, extra.cardBorder)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(tr("Live Progress", "Progresso ao Vivo", "Avancement en direct"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        steps.forEach { step ->
-                            val reached = order.orderStatus != OrderStatus.CANCELLED && order.orderStatus.stepIndex >= step.stepIndex
-                            val isCurrent = order.orderStatus == step
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (reached) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                    contentDescription = localizeOrderStatus(step),
-                                    tint = when {
-                                        isCurrent -> MaterialTheme.colorScheme.primary
-                                        reached -> extra.success
-                                        else -> extra.mutedText.copy(alpha = 0.5f)
-                                    },
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Text(
-                                    text = localizeOrderStatus(step),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.ExtraBold else if (reached) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (reached) MaterialTheme.colorScheme.onSurface else extra.mutedText
-                                )
-                                if (isCurrent && order.orderStatus != OrderStatus.DELIVERED) {
-                                    Spacer(Modifier.weight(1f))
-                                    Text(tr("Now", "Agora", "En cours"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Order Summary & Cancel Action
-            item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, extra.cardBorder)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text(
-                                tr(
-                                    "Order Summary (${order.itemCount} items)",
-                                    "Resumo do Pedido (${order.itemCount} itens)",
-                                    "Récapitulatif (${order.itemCount} articles)"
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(order.itemsSummary, style = MaterialTheme.typography.bodySmall)
-                        if (order.deliveryAddress.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Filled.LocationOn, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(15.dp))
-                                Text(order.deliveryAddress, style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
-                            }
-                        }
-                        if (order.notes.isNotBlank()) {
-                            Text(tr("Notes: ${order.notes}", "Notas: ${order.notes}", "Notes : ${order.notes}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                        }
-                        HorizontalDivider()
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(tr("Subtotal", "Subtotal", "Sous-total"), style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
-                            Text(formatKz(order.subtotalKz), style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (order.fulfillmentType == FulfillmentType.DELIVERY) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(tr("Delivery", "Entrega", "Livraison"), style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
-                                Text(
-                                    if (order.deliveryFeeKz == 0) tr("Free", "Grátis", "Gratuit") else formatKz(order.deliveryFeeKz),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Total", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
-                            Text(formatKz(order.totalKz), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
-                        }
-                        if (order.orderStatus == OrderStatus.PLACED) {
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedButton(
-                                onClick = { onCancelOrder(order.id) },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Text(tr("Cancel Order", "Cancelar Pedido", "Annuler la commande"), color = extra.danger)
-                            }
-                        }
-                    }
-                }
-            }
+        }
         }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -94,6 +95,8 @@ import com.example.ui.components.PitaquiBrandLogo
 import com.example.ui.components.RestaurantCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.resolveFoodDrawable
+import com.example.ui.layout.AdaptiveCardRow
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 import kotlinx.coroutines.launch
@@ -154,6 +157,7 @@ fun HomeScreen(
     onToggleFavorite: (Long) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showLocationSheet by remember { mutableStateOf(false) }
@@ -211,10 +215,16 @@ fun HomeScreen(
         approvedRestaurants.sortedByDescending { it.isSponsored }.take(4)
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .widthIn(max = windowSize.contentMaxWidth)
             .statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -333,139 +343,286 @@ fun HomeScreen(
             }
         }
 
-        // Hero Banner
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(186.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable { onOpenDiscover() }
-                    .testTag("home_hero_banner")
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.img_hero_luanda_dining),
-                    contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF171717).copy(alpha = 0.88f),
-                                    Color(0xFF171717).copy(alpha = 0.45f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(99.dp)
-                    ) {
-                        Text(
-                            text = tr(
-                                "${profile.preferredLocation} • Your hunger, our guide",
-                                "${profile.preferredLocation} • Sua fome, nosso guia",
-                                "${profile.preferredLocation} • Votre faim, notre guide"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    Text(
-                        text = tr(
-                            "Hungry?\nDiscover where to eat.",
-                            "Está com fome?\nDescubra onde comer.",
-                            "Faim ?\nDécouvrez où manger."
-                        ),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
-                    )
-                    Text(
-                        text = tr(
-                            "${approvedRestaurants.size} restaurants • ${dailyDishes.size} daily specials today",
-                            "${approvedRestaurants.size} restaurantes • ${dailyDishes.size} pratos do dia hoje",
-                            "${approvedRestaurants.size} restaurants • ${dailyDishes.size} plats du jour"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-
-        // PITAQUI AI Assistant Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clickable { onOpenAi() }
-                    .testTag("home_ai_card"),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary)
-            ) {
+        // Hero Banner + PITAQUI AI Card (side-by-side on Expanded tablets)
+        if (windowSize.isExpanded) {
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
-                        modifier = Modifier.size(46.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .height(216.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable { onOpenDiscover() }
+                            .testTag("home_hero_banner")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = "PITAQUI AI",
-                                tint = Color.White
+                        Image(
+                            painter = painterResource(R.drawable.img_hero_luanda_dining),
+                            contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFF171717).copy(alpha = 0.88f),
+                                            Color(0xFF171717).copy(alpha = 0.45f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = tr(
+                                        "${profile.preferredLocation} • Your hunger, our guide",
+                                        "${profile.preferredLocation} • Sua fome, nosso guia",
+                                        "${profile.preferredLocation} • Votre faim, notre guide"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = tr(
+                                    "Hungry?\nDiscover where to eat.",
+                                    "Está com fome?\nDescubra onde comer.",
+                                    "Faim ?\nDécouvrez où manger."
+                                ),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color.White
+                            )
+                            Text(
+                                text = tr(
+                                    "${approvedRestaurants.size} restaurants • ${dailyDishes.size} daily specials today",
+                                    "${approvedRestaurants.size} restaurantes • ${dailyDishes.size} pratos do dia hoje",
+                                    "${approvedRestaurants.size} restaurants • ${dailyDishes.size} plats du jour"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(216.dp)
+                            .clickable { onOpenAi() }
+                            .testTag("home_ai_card"),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Filled.AutoAwesome,
+                                            contentDescription = "PITAQUI AI",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "PITAQUI AI",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = tr(
+                                    "\"Find me lunch nearby within my budget\"",
+                                    "\"Quero almoçar perto dentro do meu orçamento\"",
+                                    "\"Je cherche un déjeuner près d'ici dans mon budget\""
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.82f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = tr("Ask PITAQUI AI", "Perguntar à IA", "Demander à l'IA"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Hero Banner
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(186.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable { onOpenDiscover() }
+                        .testTag("home_hero_banner")
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.img_hero_luanda_dining),
+                        contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFF171717).copy(alpha = 0.88f),
+                                        Color(0xFF171717).copy(alpha = 0.45f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    "${profile.preferredLocation} • Your hunger, our guide",
+                                    "${profile.preferredLocation} • Sua fome, nosso guia",
+                                    "${profile.preferredLocation} • Votre faim, notre guide"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                         Text(
-                            text = "PITAQUI AI",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondary
+                            text = tr(
+                                "Hungry?\nDiscover where to eat.",
+                                "Está com fome?\nDescubra onde comer.",
+                                "Faim ?\nDécouvrez où manger."
+                            ),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
                         )
                         Text(
                             text = tr(
-                                "\"Find me lunch nearby within my budget\"",
-                                "\"Quero almoçar perto dentro do meu orçamento\"",
-                                "\"Je cherche un déjeuner près d'ici dans mon budget\""
+                                "${approvedRestaurants.size} restaurants • ${dailyDishes.size} daily specials today",
+                                "${approvedRestaurants.size} restaurantes • ${dailyDishes.size} pratos do dia hoje",
+                                "${approvedRestaurants.size} restaurants • ${dailyDishes.size} plats du jour"
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(10.dp)
+                }
+            }
+
+            // PITAQUI AI Assistant Card
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { onOpenAi() }
+                        .testTag("home_ai_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = tr("Ask", "Perguntar", "Demander"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.AutoAwesome,
+                                    contentDescription = "PITAQUI AI",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "PITAQUI AI",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSecondary
+                            )
+                            Text(
+                                text = tr(
+                                    "\"Find me lunch nearby within my budget\"",
+                                    "\"Quero almoçar perto dentro do meu orçamento\"",
+                                    "\"Je cherche un déjeuner près d'ici dans mon budget\""
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = tr("Ask", "Perguntar", "Demander"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -670,6 +827,24 @@ fun HomeScreen(
                     }
                 }
             }
+        } else if (windowSize.isWide) {
+            val cols = windowSize.cardColumns
+            items(nearby.chunked(cols), key = { row -> "nearby_row_${row.joinToString("_") { it.id.toString() }}" }) { rowItems ->
+                AdaptiveCardRow(
+                    rowItems = rowItems,
+                    columns = cols,
+                    horizontalSpacing = 14.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) { restaurant ->
+                    RestaurantCard(
+                        restaurant = restaurant,
+                        isFavorite = restaurant.id in favoriteIds,
+                        onToggleFavorite = { onToggleFavorite(restaurant.id) },
+                        onViewClick = { onRestaurantClick(restaurant.id) },
+                        onReserveClick = { onReserveClick(restaurant.id) }
+                    )
+                }
+            }
         } else {
             items(nearby, key = { "nearby_${it.id}" }) { restaurant ->
                 RestaurantCard(
@@ -740,6 +915,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 
     if (showLocationSheet) {

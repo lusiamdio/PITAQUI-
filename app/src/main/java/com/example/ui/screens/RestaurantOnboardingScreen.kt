@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +86,7 @@ import com.example.data.model.parseHexColor
 import com.example.location.fetchCurrentCoordinates
 import com.example.location.hasLocationPermission
 import com.example.ui.components.formatKz
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 import kotlinx.coroutines.launch
@@ -104,6 +106,7 @@ fun RestaurantOnboardingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
 
     var step by remember { mutableIntStateOf(0) }
     val totalSteps = 4
@@ -187,9 +190,15 @@ fun RestaurantOnboardingScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = windowSize.formMaxWidth),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -268,13 +277,20 @@ fun RestaurantOnboardingScreen(
         }
 
         // Animated Step Content
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = windowSize.formMaxWidth)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             if (errorMsg != null) {
                 Surface(
                     color = extra.dangerSoft,
@@ -670,6 +686,7 @@ fun RestaurantOnboardingScreen(
                     }
                 }
             }
+            }
         }
 
         // Bottom Navigation Bar
@@ -678,13 +695,18 @@ fun RestaurantOnboardingScreen(
             tonalElevation = 4.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = windowSize.formMaxWidth)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 if (step > 0) {
                     OutlinedButton(
                         onClick = { step -= 1; errorMsg = null },
@@ -800,6 +822,7 @@ fun RestaurantOnboardingScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(tr("Launch Dashboard", "Abrir Painel", "Lancer le tableau de bord"), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
+                }
                 }
             }
         }

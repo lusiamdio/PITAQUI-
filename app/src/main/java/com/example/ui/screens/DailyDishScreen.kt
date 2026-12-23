@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,6 +62,8 @@ import com.example.ui.components.AvailabilityBadge
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
+import com.example.ui.layout.AdaptiveCardRow
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -75,6 +78,7 @@ fun DailyDishScreen(
     onRestaurantClick: (Long) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     var sortFilter by remember { mutableStateOf("Todos") }
     var showOnlyAvailable by remember { mutableStateOf(false) }
     var showCompareSheet by remember { mutableStateOf(false) }
@@ -119,9 +123,10 @@ fun DailyDishScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().widthIn(max = windowSize.contentMaxWidth)) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -191,6 +196,7 @@ fun DailyDishScreen(
                     }
                 )
             } else {
+                val cols = windowSize.cardColumns
                 LazyColumn(
                     contentPadding = PaddingValues(
                         start = 16.dp,
@@ -200,98 +206,100 @@ fun DailyDishScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(dailyDishes, key = { it.id }) { dish ->
-                        val availability = dish.computedAvailability()
-                        val isSoldOut = availability == DailyDishAvailability.SOLD_OUT
-                        val isSelectedForCompare = dish.id in compareDishIds
-                        val rest = restMap[dish.restaurantId]
+                    items(dailyDishes.chunked(cols), key = { row -> "dd_row_${row.joinToString("_") { it.id.toString() }}" }) { rowDishes ->
+                        AdaptiveCardRow(rowItems = rowDishes, columns = cols, horizontalSpacing = 12.dp) { dish ->
+                            val availability = dish.computedAvailability()
+                            val isSoldOut = availability == DailyDishAvailability.SOLD_OUT
+                            val isSelectedForCompare = dish.id in compareDishIds
+                            val rest = restMap[dish.restaurantId]
 
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onRestaurantClick(dish.restaurantId) }
-                                .testTag("daily_dish_card_${dish.id}"),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSoldOut) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                else MaterialTheme.colorScheme.surface
-                            ),
-                            border = BorderStroke(
-                                if (isSelectedForCompare) 2.dp else 1.dp,
-                                if (isSelectedForCompare) MaterialTheme.colorScheme.primary else extra.cardBorder
-                            )
-                        ) {
-                            Row(
+                            Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(resolveFoodDrawable(dish.imageKey)),
-                                    contentDescription = dish.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(104.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
-                                    alpha = if (isSoldOut) 0.45f else 1f
+                                    .clickable { onRestaurantClick(dish.restaurantId) }
+                                    .testTag("daily_dish_card_${dish.id}"),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSoldOut) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.surface
+                                ),
+                                border = BorderStroke(
+                                    if (isSelectedForCompare) 2.dp else 1.dp,
+                                    if (isSelectedForCompare) MaterialTheme.colorScheme.primary else extra.cardBorder
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AvailabilityBadge(availability)
-                                        Text(
-                                            text = if (isSoldOut) "0 un." else "${dish.dailyStock} un.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = extra.mutedText
-                                        )
-                                    }
-                                    Text(
-                                        dish.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                    Image(
+                                        painter = painterResource(resolveFoodDrawable(dish.imageKey)),
+                                        contentDescription = dish.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(104.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        alpha = if (isSoldOut) 0.45f else 1f
                                     )
-                                    Text(
-                                        "${dish.restaurantName} • ${rest?.neighborhood ?: "Luanda"}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = extra.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(13.dp))
-                                        Text("${dish.dailyDateLabel} • ${dish.dailyTimeWindow}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(
-                                            formatKz(dish.priceKz),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onToggleCompare(dish.id) }
-                                                .padding(horizontal = 4.dp)
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Checkbox(
-                                                checked = isSelectedForCompare,
-                                                onCheckedChange = { onToggleCompare(dish.id) }
+                                            AvailabilityBadge(availability)
+                                            Text(
+                                                text = if (isSoldOut) "0 un." else "${dish.dailyStock} un.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extra.mutedText
                                             )
-                                            Text(tr("Compare", "Comparar", "Comparer"), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Text(
+                                            dish.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${dish.restaurantName} • ${rest?.neighborhood ?: "Luanda"}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extra.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(13.dp))
+                                            Text("${dish.dailyDateLabel} • ${dish.dailyTimeWindow}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                formatKz(dish.priceKz),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { onToggleCompare(dish.id) }
+                                                    .padding(horizontal = 4.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = isSelectedForCompare,
+                                                    onCheckedChange = { onToggleCompare(dish.id) }
+                                                )
+                                                Text(tr("Compare", "Comparar", "Comparer"), style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
                                     }
                                 }
@@ -308,6 +316,7 @@ fun DailyDishScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .widthIn(max = 680.dp)
                     .padding(16.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.secondary,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -68,6 +69,7 @@ import com.example.R
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.UserProfile
 import com.example.data.repository.AppRole
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.AppLanguage
 import com.example.util.CurrencyCode
@@ -100,6 +102,7 @@ fun ProfileScreen(
 ) {
     val extra = LocalPitaquiColors.current
     val activeLang = LocalAppLanguage.current
+    val windowSize = LocalWindowSizeClass.current
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -111,252 +114,230 @@ fun ProfileScreen(
         AppRole.ADMIN -> tr("Super Admin", "Super Admin", "Super Admin")
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Text(
-                tr("Profile & Ecosystem", "Perfil & Ecossistema", "Profil & Écosystème"),
-                style = MaterialTheme.typography.headlineMedium
-            )
-        }
-
-        // User card
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, extra.cardBorder)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Surface(color = extra.orangeSoft, shape = CircleShape, modifier = Modifier.size(58.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                            }
+    val userCard: @Composable () -> Unit = {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, extra.cardBorder)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Surface(color = extra.orangeSoft, shape = CircleShape, modifier = Modifier.size(58.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(profile.fullName, style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                if (profile.isGuest && !isCloudSignedIn) {
-                                    "${tr("Guest mode", "Modo visitante", "Mode invité")} • ${profile.preferredLocation}"
-                                } else {
-                                    "${profile.email.ifBlank { profile.phone.ifBlank { tr("PITAQUI Account", "Conta PITAQUI", "Compte PITAQUI") } }} • ${profile.preferredLocation}"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extra.mutedText
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(profile.fullName, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            if (profile.isGuest && !isCloudSignedIn) {
+                                "${tr("Guest mode", "Modo visitante", "Mode invité")} • ${profile.preferredLocation}"
+                            } else {
+                                "${profile.email.ifBlank { profile.phone.ifBlank { tr("PITAQUI Account", "Conta PITAQUI", "Compte PITAQUI") } }} • ${profile.preferredLocation}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                color = extra.orangeSoft,
+                                shape = RoundedCornerShape(99.dp)
                             ) {
-                                Surface(
-                                    color = extra.orangeSoft,
-                                    shape = RoundedCornerShape(99.dp)
+                                Text(
+                                    text = roleLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Surface(
+                                color = if (isCloudSignedIn) extra.successSoft else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = if (isCloudSignedIn) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (isCloudSignedIn) extra.success else extra.mutedText,
+                                        modifier = Modifier.size(12.dp)
+                                    )
                                     Text(
-                                        text = roleLabel,
+                                        text = if (isCloudSignedIn) {
+                                            tr("Cloud active", "Cloud activa", "Cloud actif")
+                                        } else {
+                                            tr("Local", "Local", "Local")
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        color = if (isCloudSignedIn) extra.success else extra.mutedText
                                     )
                                 }
-                                Surface(
-                                    color = if (isCloudSignedIn) extra.successSoft else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(99.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isCloudSignedIn) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                            contentDescription = null,
-                                            tint = if (isCloudSignedIn) extra.success else extra.mutedText,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = if (isCloudSignedIn) {
-                                                tr("Cloud active", "Cloud activa", "Cloud actif")
-                                            } else {
-                                                tr("Local", "Local", "Local")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isCloudSignedIn) extra.success else extra.mutedText
-                                        )
-                                    }
-                                }
-                            }
-                            if (profile.culinaryPreferences.isNotBlank()) {
-                                Text(profile.culinaryPreferences, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        StatMini("${favoriteRestaurants.size}", tr("Favorites", "Favoritos", "Favoris"), Modifier.weight(1f))
-                        StatMini("$reservationsCount", tr("Bookings", "Reservas", "Réservations"), Modifier.weight(1f))
-                        StatMini("$reviewsCount", tr("Reviews", "Avaliações", "Avis"), Modifier.weight(1f))
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (!isCloudSignedIn) {
-                            Button(
-                                onClick = onOpenAuth,
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("profile_login_btn"),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(tr("Sign In", "Entrar", "Se connecter"), color = Color.White)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { showLogoutDialog = true },
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("profile_signout_btn"),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.size(6.dp))
-                                Text(tr("Log Out", "Terminar sessão", "Se déconnecter"))
-                            }
+                        if (profile.culinaryPreferences.isNotBlank()) {
+                            Text(profile.culinaryPreferences, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        OutlinedButton(
-                            onClick = { showEditDialog = true },
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("profile_edit_btn"),
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    StatMini("${favoriteRestaurants.size}", tr("Favorites", "Favoritos", "Favoris"), Modifier.weight(1f))
+                    StatMini("$reservationsCount", tr("Bookings", "Reservas", "Réservations"), Modifier.weight(1f))
+                    StatMini("$reviewsCount", tr("Reviews", "Avaliações", "Avis"), Modifier.weight(1f))
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (!isCloudSignedIn) {
+                        Button(
+                            onClick = onOpenAuth,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("profile_login_btn"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(tr("Edit profile", "Editar perfil", "Modifier"))
+                            Text(tr("Sign In", "Entrar", "Se connecter"), color = Color.White)
                         }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showLogoutDialog = true },
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("profile_signout_btn"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(tr("Log Out", "Terminar sessão", "Se déconnecter"))
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showEditDialog = true },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("profile_edit_btn"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(tr("Edit profile", "Editar perfil", "Modifier"))
                     }
                 }
             }
         }
+    }
 
-        // Ecosystem Switcher
-        item {
+    val ecosystemSection: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 tr("PITAQUI Ecosystem", "Ecossistema PITAQUI", "Écosystème PITAQUI"),
                 style = MaterialTheme.typography.titleLarge
             )
-        }
+            val showBusiness = currentRole == AppRole.BUSINESS || currentRole == AppRole.ADMIN
+            val showCorporate = currentRole == AppRole.CORPORATE || currentRole == AppRole.ADMIN
+            val showAdmin = currentRole == AppRole.ADMIN
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val showBusiness = currentRole == AppRole.BUSINESS || currentRole == AppRole.ADMIN
-                val showCorporate = currentRole == AppRole.CORPORATE || currentRole == AppRole.ADMIN
-                val showAdmin = currentRole == AppRole.ADMIN
-
-                if (showBusiness) {
-                    PortalMenuCard(
-                        icon = Icons.Filled.Storefront,
-                        title = tr("Restaurant Storefront Dashboard", "Painel da Loja do Restaurante", "Tableau de Bord Restaurant"),
-                        subtitle = tr(
-                            "Storefront themes, live orders, payments, bookings & GPS delivery",
-                            "Temas da loja, pedidos em tempo real, pagamentos, reservas e GPS",
-                            "Thèmes, commandes en direct, paiements, réservations et livraison GPS"
-                        ),
-                        onClick = onOpenBusinessPortal,
-                        testTag = "open_business_portal"
-                    )
-                } else {
-                    PortalMenuCard(
-                        icon = Icons.Filled.Storefront,
-                        title = tr("Become a Restaurant Partner", "Tornar-se Parceiro Restaurante", "Devenir Restaurant Partenaire"),
-                        subtitle = tr(
-                            "Launch your branded storefront, receive orders, payments & bookings live",
-                            "Lance a sua loja personalizada e receba pedidos, pagamentos e reservas",
-                            "Lancez votre vitrine et recevez commandes, paiements et réservations"
-                        ),
-                        onClick = onOpenRestaurantOnboarding,
-                        testTag = "open_restaurant_onboarding"
-                    )
-                }
-                if (showCorporate) {
-                    PortalMenuCard(
-                        icon = Icons.Filled.BusinessCenter,
-                        title = "PITAQUI Corporate",
-                        subtitle = tr(
-                            "B2B meals, catering & corporate events",
-                            "Área empresarial B2B: refeições colectivas, catering e eventos",
-                            "Repas B2B, traiteur et événements d'entreprise"
-                        ),
-                        onClick = onOpenCorporatePortal,
-                        testTag = "open_corporate_portal"
-                    )
-                }
-                if (showAdmin) {
-                    PortalMenuCard(
-                        icon = Icons.Filled.AdminPanelSettings,
-                        title = "Super Admin Dashboard",
-                        subtitle = tr(
-                            "Approvals, moderation, subscriptions, audit logs & roles",
-                            "Aprovações, moderação, subscrições, auditoria e permissões",
-                            "Approbations, modération, abonnements, audits et rôles"
-                        ),
-                        onClick = onOpenAdminDashboard,
-                        testTag = "open_admin_dashboard"
-                    )
-                }
-                if (!showAdmin) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = tr(
-                                "Business, Corporate and Admin portals are enforced server-side via Firestore roles.",
-                                "Os portais Business, Corporate e Admin são activados por função verificada no servidor (Firestore).",
-                                "Les portails Business, Corporate et Admin sont protégés par les rôles vérifiés côté serveur (Firestore)."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.mutedText,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
+            if (showBusiness) {
                 PortalMenuCard(
-                    icon = Icons.Filled.Description,
-                    title = tr("Architecture, Payments & Roadmap", "Arquitectura, Pagamentos & Roadmap", "Architecture, Paiements & Feuille de route"),
+                    icon = Icons.Filled.Storefront,
+                    title = tr("Restaurant Storefront Dashboard", "Painel da Loja do Restaurante", "Tableau de Bord Restaurant"),
                     subtitle = tr(
-                        "Database, APIs, Multicaixa Express readiness & data protection",
-                        "Base de dados, APIs, prontidão Multicaixa Express e conformidade APD",
-                        "Base de données, APIs, préparation paiements et conformité APD"
+                        "Storefront themes, live orders, payments, bookings & GPS delivery",
+                        "Temas da loja, pedidos em tempo real, pagamentos, reservas e GPS",
+                        "Thèmes, commandes en direct, paiements, réservations et livraison GPS"
                     ),
-                    onClick = onOpenArchitectureDocs,
-                    testTag = "open_architecture_docs"
+                    onClick = onOpenBusinessPortal,
+                    testTag = "open_business_portal"
                 )
+            } else {
                 PortalMenuCard(
-                    icon = Icons.Filled.Security,
-                    title = tr("Privacy, Terms & Safety", "Privacidade, Termos & Segurança", "Confidentialité, Conditions & Sécurité"),
+                    icon = Icons.Filled.Storefront,
+                    title = tr("Become a Restaurant Partner", "Tornar-se Parceiro Restaurante", "Devenir Restaurant Partenaire"),
                     subtitle = tr(
-                        "Privacy Policy, Terms of Service, Data Consent & Data Safety",
-                        "Política de Privacidade, Termos de Uso, Consentimento e Data Safety",
-                        "Politique de confidentialité, Conditions, Consentement et Sécurité"
+                        "Launch your branded storefront, receive orders, payments & bookings live",
+                        "Lance a sua loja personalizada e receba pedidos, pagamentos e reservas",
+                        "Lancez votre vitrine et recevez commandes, paiements et réservations"
                     ),
-                    onClick = onOpenLegalDocs,
-                    testTag = "open_legal_docs"
+                    onClick = onOpenRestaurantOnboarding,
+                    testTag = "open_restaurant_onboarding"
                 )
             }
+            if (showCorporate) {
+                PortalMenuCard(
+                    icon = Icons.Filled.BusinessCenter,
+                    title = "PITAQUI Corporate",
+                    subtitle = tr(
+                        "B2B meals, catering & corporate events",
+                        "Área empresarial B2B: refeições colectivas, catering e eventos",
+                        "Repas B2B, traiteur et événements d'entreprise"
+                    ),
+                    onClick = onOpenCorporatePortal,
+                    testTag = "open_corporate_portal"
+                )
+            }
+            if (showAdmin) {
+                PortalMenuCard(
+                    icon = Icons.Filled.AdminPanelSettings,
+                    title = "Super Admin Dashboard",
+                    subtitle = tr(
+                        "Approvals, moderation, subscriptions, audit logs & roles",
+                        "Aprovações, moderação, subscrições, auditoria e permissões",
+                        "Approbations, modération, abonnements, audits et rôles"
+                    ),
+                    onClick = onOpenAdminDashboard,
+                    testTag = "open_admin_dashboard"
+                )
+            }
+            if (!showAdmin) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = tr(
+                            "Business, Corporate and Admin portals are enforced server-side via Firestore roles.",
+                            "Os portais Business, Corporate e Admin são activados por função verificada no servidor (Firestore).",
+                            "Les portails Business, Corporate et Admin sont protégés par les rôles vérifiés côté serveur (Firestore)."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.mutedText,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+            PortalMenuCard(
+                icon = Icons.Filled.Description,
+                title = tr("Architecture, Payments & Roadmap", "Arquitectura, Pagamentos & Roadmap", "Architecture, Paiements & Feuille de route"),
+                subtitle = tr(
+                    "Database, APIs, Multicaixa Express readiness & data protection",
+                    "Base de dados, APIs, prontidão Multicaixa Express e conformidade APD",
+                    "Base de données, APIs, préparation paiements et conformité APD"
+                ),
+                onClick = onOpenArchitectureDocs,
+                testTag = "open_architecture_docs"
+            )
+            PortalMenuCard(
+                icon = Icons.Filled.Security,
+                title = tr("Privacy, Terms & Safety", "Privacidade, Termos & Segurança", "Confidentialité, Conditions & Sécurité"),
+                subtitle = tr(
+                    "Privacy Policy, Terms of Service, Data Consent & Data Safety",
+                    "Política de Privacidade, Termos de Uso, Consentimento e Data Safety",
+                    "Politique de confidentialité, Conditions, Consentement et Sécurité"
+                ),
+                onClick = onOpenLegalDocs,
+                testTag = "open_legal_docs"
+            )
         }
+    }
 
-        // Favorites list
+    val favoritesSection: @Composable () -> Unit = {
         if (favoriteRestaurants.isNotEmpty()) {
-            item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "${tr("Favorite Restaurants", "Restaurantes Favoritos", "Restaurants Favoris")} (${favoriteRestaurants.size})",
                     style = MaterialTheme.typography.titleLarge
                 )
-            }
-            item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, extra.cardBorder)
@@ -384,22 +365,19 @@ fun ProfileScreen(
                 }
             }
         }
+    }
 
-        // Preferences & Localization
-        item {
+    val settingsSection: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 tr("Settings & Privacy", "Definições & Privacidade", "Paramètres & Confidentialité"),
                 style = MaterialTheme.typography.titleLarge
             )
-        }
-
-        item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, extra.cardBorder)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Language selector (EN / PT / FR)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -487,9 +465,10 @@ fun ProfileScreen(
                 }
             }
         }
+    }
 
-        // Privacy / APD compliance
-        item {
+    val complianceAndActions: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(
                 color = extra.infoSoft,
                 shape = RoundedCornerShape(14.dp),
@@ -508,39 +487,91 @@ fun ProfileScreen(
                     )
                 }
             }
+
+            Button(
+                onClick = { showLogoutDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("profile_logout_btn"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(tr("Log Out", "Terminar sessão", "Se déconnecter"), fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+                onClick = { showDeleteDialog = true },
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("delete_account_btn"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+            ) {
+                Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(tr("Delete account & local data", "Eliminar conta e dados locais", "Supprimer le compte et les données"))
+            }
         }
+    }
 
-        // Dedicated Account Actions: Prominent Log Out Button + Delete Account
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { showLogoutDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("profile_logout_btn"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(tr("Log Out", "Terminar sessão", "Se déconnecter"), fontWeight = FontWeight.Bold)
-                }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = windowSize.contentMaxWidth),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Text(
+                    tr("Profile & Ecosystem", "Perfil & Ecossistema", "Profil & Écosystème"),
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            }
 
-                OutlinedButton(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("delete_account_btn"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
-                ) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(tr("Delete account & local data", "Eliminar conta e dados locais", "Supprimer le compte et les données"))
+            if (windowSize.isWide) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            userCard()
+                            ecosystemSection()
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            favoritesSection()
+                            settingsSection()
+                            complianceAndActions()
+                        }
+                    }
                 }
+            } else {
+                item { userCard() }
+                item { ecosystemSection() }
+                if (favoriteRestaurants.isNotEmpty()) {
+                    item { favoritesSection() }
+                }
+                item { settingsSection() }
+                item { complianceAndActions() }
             }
         }
     }

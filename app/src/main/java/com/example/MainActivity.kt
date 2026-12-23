@@ -5,19 +5,36 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,11 +44,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,6 +66,8 @@ import com.example.data.model.ReservationStatus
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutFirebase
+import com.example.ui.layout.LocalWindowSizeClass
+import com.example.ui.layout.PitaquiWindowSize
 import com.example.ui.navigation.PitaquiRoutes
 import com.example.ui.navigation.pitaquiBottomDestinations
 import com.example.ui.screens.AdminDashboardScreen
@@ -168,65 +190,145 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     }
 
     PitaquiTheme(darkTheme = profile.darkMode) {
-        CompositionLocalProvider(
-            LocalAppCurrency provides CurrencyCode.fromRaw(profile.currency),
-            LocalAppLanguage provides activeLanguage
-        ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (showBottomBar) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        pitaquiBottomDestinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
-                            val navLabel = localizedContext.getString(dest.labelRes)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(dest.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = navLabel
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val windowSize = PitaquiWindowSize.fromWidth(maxWidth)
+            val useRail = windowSize.isWide && showBottomBar
+            val useBottomBar = !windowSize.isWide && showBottomBar
+
+            CompositionLocalProvider(
+                LocalAppCurrency provides CurrencyCode.fromRaw(profile.currency),
+                LocalAppLanguage provides activeLanguage,
+                LocalWindowSizeClass provides windowSize
+            ) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        if (useBottomBar) {
+                            NavigationBar(
+                                windowInsets = WindowInsets.navigationBars,
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                pitaquiBottomDestinations.forEach { dest ->
+                                    val selected = currentRoute == dest.route
+                                    val navLabel = localizedContext.getString(dest.labelRes)
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            navController.navigate(dest.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = navLabel
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = navLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = LocalPitaquiColors.current.orangeSoft
+                                        ),
+                                        modifier = Modifier.testTag(dest.testTag)
                                     )
-                                },
-                                label = {
-                                    Text(
-                                        text = navLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = LocalPitaquiColors.current.orangeSoft
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
+                                }
+                            }
                         }
                     }
-                }
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        if (useRail) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                                ),
+                                header = {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .padding(top = 8.dp, bottom = 12.dp)
+                                            .size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocalFireDepartment,
+                                                contentDescription = "PITAQUI",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxHeight()
+                            ) {
+                                Spacer(Modifier.height(8.dp))
+                                pitaquiBottomDestinations.forEach { dest ->
+                                    val selected = currentRoute == dest.route
+                                    val navLabel = localizedContext.getString(dest.labelRes)
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = {
+                                            navController.navigate(dest.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = navLabel
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = navLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = LocalPitaquiColors.current.orangeSoft
+                                        ),
+                                        modifier = Modifier
+                                            .padding(vertical = 4.dp)
+                                            .testTag(dest.testTag)
+                                    )
+                                }
+                            }
+                            VerticalDivider(color = LocalPitaquiColors.current.cardBorder)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
                 NavHost(
                     navController = navController,
                     startDestination = PitaquiRoutes.SPLASH
@@ -662,9 +764,11 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             onCancelOrder = { id -> viewModel.cancelOrder(id) }
                         )
                     }
+                            }
+                        }
+                    }
                 }
             }
-        }
         }
     }
 }

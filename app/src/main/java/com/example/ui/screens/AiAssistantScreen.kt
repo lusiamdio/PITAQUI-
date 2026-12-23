@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AiMessage
 import com.example.ui.components.formatKz
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -62,6 +63,7 @@ fun AiAssistantScreen(
     onBack: () -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     var input by remember { mutableStateOf("") }
 
     val quickPrompts = listOf(
@@ -92,13 +94,19 @@ fun AiAssistantScreen(
         )
     )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .imePadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = windowSize.formMaxWidth)
+        ) {
         // Header
         Row(
             modifier = Modifier
@@ -175,7 +183,7 @@ fun AiAssistantScreen(
                     horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
                 ) {
                     Surface(
-                        modifier = Modifier.widthIn(max = 310.dp),
+                        modifier = Modifier.widthIn(max = if (windowSize.isWide) 460.dp else 310.dp),
                         shape = RoundedCornerShape(
                             topStart = 18.dp,
                             topEnd = 18.dp,
@@ -295,6 +303,7 @@ fun AiAssistantScreen(
                     }
                 }
             }
+        }
         }
     }
 }

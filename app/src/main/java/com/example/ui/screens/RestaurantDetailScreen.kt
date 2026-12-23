@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -86,6 +87,8 @@ import com.example.ui.components.OrderCheckoutSheet
 import com.example.ui.components.StorefrontHeroBanner
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
+import com.example.ui.layout.AdaptiveCardRow
+import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
@@ -128,6 +131,7 @@ fun RestaurantDetailScreen(
     onSubmitReview: (food: Int, service: Int, ambiance: Int, value: Int, comment: String) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val windowSize = LocalWindowSizeClass.current
     val storefrontAccent = remember(restaurant.brandColorHex) {
         parseHexColor(restaurant.brandColorHex, Color(0xFFFF6B2C))
     }
@@ -154,9 +158,12 @@ fun RestaurantDetailScreen(
         if (selectedMenuCat == "Todos") restMenu else restMenu.filter { it.category == selectedMenuCat }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().widthIn(max = windowSize.contentMaxWidth),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
             // Premium Branded Storefront Hero Header
@@ -316,90 +323,35 @@ fun RestaurantDetailScreen(
                 }
             }
 
-            items(visibleMenu, key = { it.id }) { item ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, extra.cardBorder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(resolveFoodDrawable(item.imageKey)),
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(86.dp)
-                                .clip(RoundedCornerShape(12.dp))
+            val menuCols = windowSize.cardColumns
+            if (menuCols == 1) {
+                items(visibleMenu, key = { it.id }) { item ->
+                    val qty = if (cartBelongsToThisRestaurant) cartItems[item.id]?.quantity ?: 0 else 0
+                    DetailMenuItemCard(
+                        item = item,
+                        qty = qty,
+                        storefrontAccent = storefrontAccent,
+                        onAddToCart = onAddToCart,
+                        onRemoveFromCart = onRemoveFromCart,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                val menuRows = visibleMenu.chunked(menuCols)
+                items(menuRows, key = { row -> row.joinToString(",") { it.id.toString() } }) { row ->
+                    AdaptiveCardRow(
+                        rowItems = row,
+                        columns = menuCols,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) { item ->
+                        val qty = if (cartBelongsToThisRestaurant) cartItems[item.id]?.quantity ?: 0 else 0
+                        DetailMenuItemCard(
+                            item = item,
+                            qty = qty,
+                            storefrontAccent = storefrontAccent,
+                            onAddToCart = onAddToCart,
+                            onRemoveFromCart = onRemoveFromCart
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(item.category, style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                                if (item.isDailyDish) {
-                                    AvailabilityBadge(item.computedAvailability())
-                                }
-                            }
-                            Text(item.name, style = MaterialTheme.typography.titleSmall)
-                            Text(item.description, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
-                            if (item.ingredients.isNotBlank()) {
-                                Text(tr("Ingredients: ${item.ingredients}", "Ingredientes: ${item.ingredients}", "Ingrédients : ${item.ingredients}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                            }
-                            if (item.allergens.isNotBlank()) {
-                                Text(tr("Allergens: ${item.allergens}", "Alergénios: ${item.allergens}", "Allergènes : ${item.allergens}"), style = MaterialTheme.typography.labelSmall, color = extra.danger)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    formatKz(item.priceKz),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = storefrontAccent,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                val qty = if (cartBelongsToThisRestaurant) cartItems[item.id]?.quantity ?: 0 else 0
-                                if (item.isAvailable && !item.isExpired) {
-                                    if (qty == 0) {
-                                        Surface(
-                                            color = storefrontAccent.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            IconButton(
-                                                onClick = { onAddToCart(item) },
-                                                modifier = Modifier.testTag("add_cart_${item.id}")
-                                            ) {
-                                                Icon(
-                                                    Icons.Filled.Add,
-                                                    contentDescription = tr("Add to order", "Adicionar ao pedido", "Ajouter"),
-                                                    tint = storefrontAccent,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(onClick = { onRemoveFromCart(item.id) }) {
-                                                Icon(Icons.Filled.Remove, contentDescription = tr("Remove one", "Remover um", "Retirer"), modifier = Modifier.size(18.dp))
-                                            }
-                                            Text("$qty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
-                                            IconButton(onClick = { onAddToCart(item) }) {
-                                                Icon(Icons.Filled.Add, contentDescription = tr("Add one", "Adicionar um", "Ajouter"), tint = storefrontAccent, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -472,14 +424,19 @@ fun RestaurantDetailScreen(
             shadowElevation = 10.dp,
             color = MaterialTheme.colorScheme.surface
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 720.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 OutlinedButton(
                     onClick = { showReserveSheet = true },
                     modifier = Modifier.weight(if (cartCount > 0) 0.44f else 1f).height(50.dp).testTag("detail_reserve_cta"),
@@ -501,6 +458,7 @@ fun RestaurantDetailScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(tr("Order ($cartCount) • ${formatKz(cartSubtotal)}", "Pedir ($cartCount) • ${formatKz(cartSubtotal)}", "Commander ($cartCount) • ${formatKz(cartSubtotal)}"), color = Color.White, maxLines = 1)
                     }
+                }
                 }
             }
         }
@@ -708,6 +666,100 @@ private fun ReviewSubmissionSheet(
                 Text(tr("Publish verified review", "Publicar avaliação verificada", "Publier l'avis vérifié"), color = Color.White)
             }
             Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun DetailMenuItemCard(
+    item: MenuItemEntity,
+    qty: Int,
+    storefrontAccent: Color,
+    onAddToCart: (MenuItemEntity) -> Unit,
+    onRemoveFromCart: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extra = LocalPitaquiColors.current
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, extra.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Image(
+                painter = painterResource(resolveFoodDrawable(item.imageKey)),
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(86.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(item.category, style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    if (item.isDailyDish) {
+                        AvailabilityBadge(item.computedAvailability())
+                    }
+                }
+                Text(item.name, style = MaterialTheme.typography.titleSmall)
+                Text(item.description, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
+                if (item.ingredients.isNotBlank()) {
+                    Text(tr("Ingredients: ${item.ingredients}", "Ingredientes: ${item.ingredients}", "Ingrédients : ${item.ingredients}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                }
+                if (item.allergens.isNotBlank()) {
+                    Text(tr("Allergens: ${item.allergens}", "Alergénios: ${item.allergens}", "Allergènes : ${item.allergens}"), style = MaterialTheme.typography.labelSmall, color = extra.danger)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        formatKz(item.priceKz),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = storefrontAccent,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (item.isAvailable && !item.isExpired) {
+                        if (qty == 0) {
+                            Surface(
+                                color = storefrontAccent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { onAddToCart(item) },
+                                    modifier = Modifier.testTag("add_cart_${item.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = tr("Add to order", "Adicionar ao pedido", "Ajouter"),
+                                        tint = storefrontAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { onRemoveFromCart(item.id) }) {
+                                    Icon(Icons.Filled.Remove, contentDescription = tr("Remove one", "Remover um", "Retirer"), modifier = Modifier.size(18.dp))
+                                }
+                                Text("$qty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                                IconButton(onClick = { onAddToCart(item) }) {
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Add one", "Adicionar um", "Ajouter"), tint = storefrontAccent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
