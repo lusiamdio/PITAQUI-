@@ -38,10 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun LegalDocsScreen(
@@ -53,10 +52,10 @@ fun LegalDocsScreen(
     val extra = LocalPitaquiColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf(
-        stringResource(R.string.legal_tab_privacy),
-        stringResource(R.string.legal_tab_terms),
-        stringResource(R.string.legal_tab_consent),
-        stringResource(R.string.legal_tab_datasafety)
+        tr("Privacy", "Privacidade", "Confidentialité"),
+        tr("Terms", "Termos", "Conditions"),
+        tr("Consent", "Consentimento", "Consentement"),
+        tr("Data Safety", "Segurança", "Sécurité")
     )
 
     Column(
@@ -72,12 +71,12 @@ fun LegalDocsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("legal_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
             }
             Column {
-                Text(stringResource(R.string.legal_title), style = MaterialTheme.typography.titleLarge)
+                Text(tr("Legal & Privacy", "Legal e Privacidade", "Mentions et confidentialité"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    stringResource(R.string.legal_subtitle),
+                    tr("Global & APD Angola Ready", "Global e APD Angola", "Conforme global & APD Angola"),
                     style = MaterialTheme.typography.labelSmall,
                     color = extra.mutedText
                 )
@@ -102,40 +101,64 @@ fun LegalDocsScreen(
                 0 -> {
                     item {
                         LegalSectionCard(
-                            title = "1. Data We Collect",
-                            body = "When you sign in with Google, PITAQUI stores your name, email address, preferred location, currency preference, reservations, reviews, and favorites. Location (GPS) is optional and only requested when you tap \"Use GPS\"."
+                            title = tr("1. Data We Collect", "1. Dados que Recolhemos", "1. Données collectées"),
+                            body = tr(
+                                "When you sign in with Google, PITAQUI stores your name, email address, preferred location, currency preference, reservations, reviews, and favorites. Location (GPS) is optional and only requested when you tap \"Use GPS\".",
+                                "Ao iniciar sessão com Google, a PITAQUI guarda o seu nome, email, localização preferida, moeda, reservas, avaliações e favoritos. A localização (GPS) é opcional e só é pedida quando toca em \"Usar GPS\".",
+                                "Lors de la connexion avec Google, PITAQUI enregistre votre nom, e-mail, lieu préféré, devise, réservations, avis et favoris. La localisation (GPS) est facultative et demandée uniquement lorsque vous touchez « Utiliser le GPS »."
+                            )
                         )
                     }
                     item {
                         LegalSectionCard(
-                            title = "2. Purpose & AI Processing",
-                            body = "Your data powers restaurant discovery, table reservations, and optional meal recommendations via PITAQUI AI (Gemini). Prompts sent to PITAQUI AI are grounded in the live restaurant catalog and protected by Firebase App Check."
+                            title = tr("2. Purpose & AI Processing", "2. Finalidade e Processamento de IA", "2. Finalité et traitement IA"),
+                            body = tr(
+                                "Your data powers restaurant discovery, table reservations, and optional meal recommendations via PITAQUI AI (Gemini). Prompts sent to PITAQUI AI are grounded in the live restaurant catalog and protected by Firebase App Check.",
+                                "Os seus dados permitem a descoberta de restaurantes, reservas de mesa e recomendações opcionais via PITAQUI AI (Gemini). Os pedidos enviados ao PITAQUI AI baseiam-se no catálogo real e são protegidos pelo Firebase App Check.",
+                                "Vos données servent à la découverte de restaurants, aux réservations de tables et aux recommandations via PITAQUI AI (Gemini), protégées par Firebase App Check."
+                            )
                         )
                     }
                     item {
                         LegalSectionCard(
-                            title = "3. Storage, Security & Rights (APD Angola / Global)",
-                            body = "Private user records are isolated per user ID in Firebase Firestore with role-based access rules. You may update your profile or permanently delete your local and account data directly from Profile at any time."
+                            title = tr("3. Storage, Security & Rights (APD Angola / Global)", "3. Armazenamento, Segurança e Direitos (APD Angola / Global)", "3. Stockage, sécurité et droits (APD Angola / Global)"),
+                            body = tr(
+                                "Private user records are isolated per user ID in Firebase Firestore with role-based access rules. You may update your profile or permanently delete your local and account data directly from Profile at any time.",
+                                "Os registos privados são isolados por ID de utilizador no Firebase Firestore com regras de acesso por função. Pode actualizar o perfil ou eliminar permanentemente os seus dados locais e da conta no Perfil a qualquer momento.",
+                                "Les données privées sont isolées par identifiant utilisateur dans Firebase Firestore avec des règles basées sur les rôles. Vous pouvez modifier votre profil ou supprimer vos données à tout moment depuis le Profil."
+                            )
                         )
                     }
                 }
                 1 -> {
                     item {
                         LegalSectionCard(
-                            title = "1. Marketplace Role",
-                            body = "PITAQUI connects diners with independent restaurants. Menus, daily dish availability, pricing, and reservation confirmations are managed by partner restaurants."
+                            title = tr("1. Marketplace Role", "1. Papel da Plataforma", "1. Rôle de la plateforme"),
+                            body = tr(
+                                "PITAQUI connects diners with independent restaurants. Menus, daily dish availability, pricing, and reservation confirmations are managed by partner restaurants.",
+                                "A PITAQUI liga clientes a restaurantes independentes. Menus, disponibilidade do prato do dia, preços e confirmações de reserva são geridos pelos restaurantes parceiros.",
+                                "PITAQUI connecte les clients aux restaurants indépendants. Les menus, plats du jour, prix et confirmations de réservation sont gérés par les restaurants partenaires."
+                            )
                         )
                     }
                     item {
                         LegalSectionCard(
-                            title = "2. Partner & Admin Responsibilities",
-                            body = "Business, Corporate, and Admin roles are strictly assigned server-side by verified administrators. Partners must keep menu prices, allergen notices, and opening hours accurate."
+                            title = tr("2. Partner & Admin Responsibilities", "2. Responsabilidades de Parceiros e Administradores", "2. Responsabilités des partenaires et administrateurs"),
+                            body = tr(
+                                "Business, Corporate, and Admin roles are strictly assigned server-side by verified administrators. Partners must keep menu prices, allergen notices, and opening hours accurate.",
+                                "As funções Business, Corporate e Admin são atribuídas no servidor por administradores verificados. Os parceiros devem manter preços, alergénios e horários actualizados.",
+                                "Les rôles Business, Corporate et Admin sont attribués côté serveur par des administrateurs vérifiés. Les partenaires doivent maintenir des prix, allergènes et horaires exacts."
+                            )
                         )
                     }
                     item {
                         LegalSectionCard(
-                            title = "3. Acceptable Use & Reviews",
-                            body = "Reviews must reflect genuine dining experiences. Abusive or fraudulent content may be hidden by moderators with an immutable audit trail."
+                            title = tr("3. Acceptable Use & Reviews", "3. Utilização Aceitável e Avaliações", "3. Utilisation acceptable et avis"),
+                            body = tr(
+                                "Reviews must reflect genuine dining experiences. Abusive or fraudulent content may be hidden by moderators with an immutable audit trail.",
+                                "As avaliações devem reflectir experiências reais. Conteúdo abusivo ou fraudulento pode ser ocultado por moderadores com registo de auditoria.",
+                                "Les avis doivent refléter des expériences réelles. Tout contenu abusif ou frauduleux peut être masqué par les modérateurs avec journal d'audit."
+                            )
                         )
                     }
                 }
@@ -160,13 +183,17 @@ fun LegalDocsScreen(
                                         tint = if (consentAccepted) extra.success else MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = if (consentAccepted) stringResource(R.string.consent_accepted_title)
-                                        else stringResource(R.string.consent_pending_title),
+                                        text = if (consentAccepted) tr("Consent accepted", "Consentimento aceite", "Consentement accepté")
+                                        else tr("Review & accept consent", "Rever e aceitar consentimento", "Examiner et accepter"),
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }
                                 Text(
-                                    text = stringResource(R.string.consent_body),
+                                    text = tr(
+                                        "By continuing, you acknowledge PITAQUI's Privacy Policy and Terms of Use. Optional GPS location is only requested when you tap Use GPS. You can delete your data anytime from Profile.",
+                                        "Ao continuar, reconhece a Política de Privacidade e os Termos de Uso da PITAQUI. O GPS é opcional e só é pedido ao tocar em Usar GPS. Pode eliminar os seus dados a qualquer momento no Perfil.",
+                                        "En continuant, vous acceptez la politique de confidentialité et les conditions d'utilisation de PITAQUI. Le GPS est facultatif. Vous pouvez supprimer vos données depuis le Profil."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extra.mutedText
                                 )
@@ -179,7 +206,7 @@ fun LegalDocsScreen(
                                             .height(48.dp)
                                             .testTag("accept_consent_btn")
                                     ) {
-                                        Text(stringResource(R.string.consent_accept_btn), color = Color.White)
+                                        Text(tr("Accept Privacy & Terms", "Aceitar Privacidade e Termos", "Accepter les conditions"), color = Color.White)
                                     }
                                 } else {
                                     Surface(
@@ -189,9 +216,17 @@ fun LegalDocsScreen(
                                     ) {
                                         Text(
                                             text = if (isCloudSignedIn) {
-                                                stringResource(R.string.consent_recorded_cloud)
+                                                tr(
+                                                    "Recorded in your cloud account & on this device.",
+                                                    "Registado na sua conta cloud e neste dispositivo.",
+                                                    "Enregistré sur votre compte cloud et cet appareil."
+                                                )
                                             } else {
-                                                stringResource(R.string.consent_recorded_local)
+                                                tr(
+                                                    "Recorded on this device. Sign in with Google to sync.",
+                                                    "Registado neste dispositivo. Inicie sessão com Google para sincronizar.",
+                                                    "Enregistré sur cet appareil. Connectez-vous avec Google pour synchroniser."
+                                                )
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = extra.success,
@@ -216,7 +251,11 @@ fun LegalDocsScreen(
                             ) {
                                 Icon(Icons.Filled.Security, contentDescription = null, tint = extra.info)
                                 Text(
-                                    text = "Summary aligned with Google Play Data Safety declarations.",
+                                    text = tr(
+                                        "Summary aligned with Google Play Data Safety declarations.",
+                                        "Resumo alinhado com as declarações de Segurança de Dados do Google Play.",
+                                        "Résumé aligné sur les déclarations de sécurité des données Google Play."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extra.info
                                 )
@@ -225,14 +264,22 @@ fun LegalDocsScreen(
                     }
                     item {
                         LegalSectionCard(
-                            title = "Collected Data",
-                            body = "• Account info: Name, Email, Auth UID (Google Sign-In)\n• Optional Location: Approximate/Precise GPS (only when requested)\n• User-generated content: Reservations, Reviews, Corporate Requests\n• Photos: Selected via zero-permission Android Photo Picker (no broad gallery permission)"
+                            title = tr("Collected Data", "Dados Recolhidos", "Données collectées"),
+                            body = tr(
+                                "• Account info: Name, Email, Auth UID (Google Sign-In)\n• Optional Location: Approximate/Precise GPS (only when requested)\n• User-generated content: Reservations, Reviews, Corporate Requests\n• Photos: Selected via zero-permission Android Photo Picker (no broad gallery permission)",
+                                "• Conta: Nome, Email, Auth UID (Google Sign-In)\n• Localização opcional: GPS aproximado/preciso (apenas quando pedido)\n• Conteúdo do utilizador: Reservas, Avaliações, Pedidos Corporativos\n• Fotos: Seleccionadas via Android Photo Picker sem permissões alargadas",
+                                "• Compte : Nom, e-mail, UID (connexion Google)\n• Localisation facultative : GPS approximatif/précis (sur demande)\n• Contenu utilisateur : Réservations, avis, demandes entreprises\n• Photos : Sélectionnées via Android Photo Picker sans accès complet à la galerie"
+                            )
                         )
                     }
                     item {
                         LegalSectionCard(
-                            title = "Security Practices",
-                            body = "• Data encrypted in transit (HTTPS/TLS)\n• Zero-trust Firestore security rules per user & role\n• Firebase App Check attestation on Gemini AI\n• In-app account/data deletion control in Profile\n• No ads SDK or third-party data broker sharing"
+                            title = tr("Security Practices", "Práticas de Segurança", "Pratiques de sécurité"),
+                            body = tr(
+                                "• Data encrypted in transit (HTTPS/TLS)\n• Zero-trust Firestore security rules per user & role\n• Firebase App Check attestation on Gemini AI\n• In-app account/data deletion control in Profile\n• No ads SDK or third-party data broker sharing",
+                                "• Dados encriptados em trânsito (HTTPS/TLS)\n• Regras de segurança zero-trust no Firestore por utilizador e função\n• Atestação Firebase App Check no Gemini AI\n• Controlo de eliminação de conta/dados no Perfil\n• Sem SDK de anúncios nem partilha com intermediários de dados",
+                                "• Données chiffrées en transit (HTTPS/TLS)\n• Règles Firestore zéro confiance par utilisateur et rôle\n• Attestation Firebase App Check sur Gemini AI\n• Suppression de compte et données intégrée dans le Profil\n• Aucun SDK publicitaire ni revente de données"
+                            )
                         )
                     }
                     item {

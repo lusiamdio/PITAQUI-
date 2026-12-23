@@ -28,6 +28,7 @@ class UserPreferences(private val context: Context) {
         val NOTIFY_PROMOS = booleanPreferencesKey("notify_promos")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val CURRENCY = stringPreferencesKey("currency_code")
+        val LANGUAGE = stringPreferencesKey("app_language")
         val CONSENT_ACCEPTED = booleanPreferencesKey("consent_accepted")
     }
 
@@ -46,6 +47,7 @@ class UserPreferences(private val context: Context) {
             notifyPromotions = prefs[Keys.NOTIFY_PROMOS] ?: true,
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             currency = prefs[Keys.CURRENCY] ?: "AOA",
+            language = prefs[Keys.LANGUAGE] ?: "",
             consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false
         )
     }
@@ -103,6 +105,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setCurrency(currencyCode: String) {
         context.dataStore.edit { it[Keys.CURRENCY] = currencyCode }
+    }
+
+    suspend fun setLanguage(languageCode: String) {
+        context.dataStore.edit { it[Keys.LANGUAGE] = languageCode }
     }
 
     suspend fun setConsentAccepted(accepted: Boolean) {

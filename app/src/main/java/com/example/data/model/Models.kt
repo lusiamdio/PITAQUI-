@@ -113,7 +113,19 @@ data class RestaurantEntity(
     val capacity: Int = 48,
     val subscriptionPlan: String = SubscriptionPlan.PROFESSIONAL.name,
     val viewsCount: Int = 0,
-    val isDemo: Boolean = false
+    val isDemo: Boolean = false,
+    val ownerUid: String = "",
+    val storefrontTheme: String = StorefrontTheme.CLASSIC.name,
+    val tagline: String = "",
+    val announcement: String = "",
+    val brandColorHex: String = "#FF6B2C",
+    val acceptsDelivery: Boolean = true,
+    val acceptsPickup: Boolean = true,
+    val deliveryFeeKz: Int = 0,
+    val minOrderKz: Int = 0,
+    val etaMinutes: Int = 30,
+    val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
+    val paymentAccountHint: String = ""
 )
 
 @Entity(tableName = "menu_items")
@@ -154,6 +166,7 @@ data class ReservationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val code: String,
     val restaurantId: Long,
+    val restaurantOwnerUid: String = "",
     val restaurantName: String,
     val guestName: String,
     val guestPhone: String,
@@ -263,6 +276,7 @@ data class UserProfile(
     val notifyPromotions: Boolean = true,
     val darkMode: Boolean = false,
     val currency: String = "AOA",
+    val language: String = "",
     val consentAccepted: Boolean = false
 )
 

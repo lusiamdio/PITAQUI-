@@ -19,9 +19,12 @@
     <string name="btn_start">Get Started</string>
     <string name="btn_sign_in">Sign in</string>
     <string name="btn_create_account">Create account</string>
+    <string name="btn_log_out">Log Out</string>
     <string name="btn_guest">Explore as guest</string>
     <string name="btn_reserve">Reserve</string>
     <string name="btn_view_restaurant">View restaurant</string>
+    <string name="language_section_title">Language</string>
+    <string name="language_subtitle">Choose the language for the entire platform.</string>
     <string name="currency_section_title">Currency &amp; Region</string>
     <string name="currency_subtitle">Used to display dish and menu prices globally.</string>
     <string name="legal_title">Privacy, Terms &amp; Safety</string>

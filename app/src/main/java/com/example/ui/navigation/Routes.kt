@@ -32,8 +32,11 @@ object PitaquiRoutes {
     const val ADMIN_DASHBOARD = "admin_dashboard"
     const val ARCHITECTURE_DOCS = "architecture_docs"
     const val LEGAL_DOCS = "legal_docs"
+    const val ORDER_TRACKING = "order_tracking/{orderId}"
+    const val RESTAURANT_ONBOARDING = "restaurant_onboarding"
 
     fun restaurantDetail(id: Long) = "restaurant_detail/$id"
+    fun orderTracking(orderId: String) = "order_tracking/$orderId"
 }
 
 data class BottomNavDestination(

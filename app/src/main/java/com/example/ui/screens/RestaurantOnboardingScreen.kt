@@ -1,0 +1,915 @@
+package com.example.ui.screens
+
+import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.model.PaymentMethod
+import com.example.data.model.RestaurantCategories
+import com.example.data.model.RestaurantEntity
+import com.example.data.model.StorefrontTheme
+import com.example.data.model.UserProfile
+import com.example.data.model.parseHexColor
+import com.example.location.fetchCurrentCoordinates
+import com.example.location.hasLocationPermission
+import com.example.ui.components.formatKz
+import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
+import kotlinx.coroutines.launch
+
+private val partnerAccentPalette = listOf(
+    "#FF6B2C", "#D4AF37", "#0284C7", "#16A34A", "#9333EA", "#BE123C", "#1F2937"
+)
+
+private val priceBands = listOf("$", "$$", "$$$", "$$$$")
+
+@Composable
+fun RestaurantOnboardingScreen(
+    profile: UserProfile,
+    onBack: () -> Unit,
+    onLaunchStorefront: (RestaurantEntity, (Result<Long>) -> Unit) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val extra = LocalPitaquiColors.current
+
+    var step by remember { mutableIntStateOf(0) }
+    val totalSteps = 4
+
+    // Step 1: Brand Identity
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(RestaurantCategories.all.first()) }
+    var tagline by remember { mutableStateOf("") }
+    var ownerName by remember { mutableStateOf(profile.fullName.takeIf { !profile.isGuest }.orEmpty()) }
+    var phone by remember { mutableStateOf(profile.phone) }
+    var email by remember { mutableStateOf(profile.email) }
+    var nif by remember { mutableStateOf("") }
+
+    // Step 2: Location & Hours
+    var neighborhood by remember { mutableStateOf(profile.preferredLocation.takeIf { !it.startsWith("Definir") }.orEmpty()) }
+    var address by remember { mutableStateOf("") }
+    var openingHours by remember { mutableStateOf("11:00 — 23:00") }
+    var capacity by remember { mutableStateOf("40") }
+    var priceBand by remember { mutableStateOf("$$") }
+    var lat by remember { mutableStateOf(0.0) }
+    var lng by remember { mutableStateOf(0.0) }
+    var hasGpsPin by remember { mutableStateOf(false) }
+
+    // Step 3: Storefront Design
+    var selectedTheme by remember { mutableStateOf(StorefrontTheme.LUXURY_DARK) }
+    var accentHex by remember { mutableStateOf(StorefrontTheme.LUXURY_DARK.defaultAccentHex) }
+    var announcement by remember { mutableStateOf("") }
+
+    // Step 4: Delivery & Payments
+    var acceptsDelivery by remember { mutableStateOf(true) }
+    var acceptsPickup by remember { mutableStateOf(true) }
+    var deliveryFee by remember { mutableStateOf("1000") }
+    var minOrder by remember { mutableStateOf("3000") }
+    var etaMinutes by remember { mutableStateOf("35") }
+    var selectedMethods by remember {
+        mutableStateOf(setOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CARD, PaymentMethod.CASH))
+    }
+    var paymentHint by remember { mutableStateOf("") }
+
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val progress by animateFloatAsState(
+        targetValue = (step + 1).toFloat() / totalSteps.toFloat(),
+        label = "onboardProgress"
+    )
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.any { it }) {
+            scope.launch {
+                val coords = fetchCurrentCoordinates(context)
+                if (coords != null) {
+                    lat = coords.latitude
+                    lng = coords.longitude
+                    hasGpsPin = true
+                }
+            }
+        }
+    }
+
+    BackHandler {
+        if (step > 0) step -= 1 else onBack()
+    }
+
+    val previewAccent = parseHexColor(accentHex, Color(0xFFFF6B2C))
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Premium Editorial Header
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF111827), Color(0xFF1F2937), previewAccent.copy(alpha = 0.72f))
+                    )
+                )
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(
+                        onClick = { if (step > 0) step -= 1 else onBack() },
+                        modifier = Modifier.testTag("partner_onboard_back_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"), tint = Color.White)
+                    }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        Text(
+                            text = tr("Step ${step + 1} of $totalSteps", "Passo ${step + 1} de $totalSteps", "Étape ${step + 1} sur $totalSteps"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(48.dp))
+                }
+                Column(modifier = Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = when (step) {
+                            0 -> tr("Brand Identity", "Identidade da Marca", "Identité de la marque")
+                            1 -> tr("Location & Operations", "Localização e Operações", "Lieu & Opérations")
+                            2 -> tr("Design Your Storefront", "Desenhe a sua Vitrine", "Design de votre vitrine")
+                            else -> tr("Payments, Delivery & Launch", "Pagamentos, Entrega e Lançamento", "Paiements, Livraison & Lancement")
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = when (step) {
+                            0 -> tr(
+                                "Tell diners who you are and how to reach your venue.",
+                                "Mostre aos clientes quem é e como contactar o seu espaço.",
+                                "Présentez votre restaurant et vos coordonnées aux clients."
+                            )
+                            1 -> tr(
+                                "Set your address, hours, seating capacity, and GPS pin.",
+                                "Defina morada, horários, lotação e pin GPS.",
+                                "Définissez votre adresse, horaires, capacité et position GPS."
+                            )
+                            2 -> tr(
+                                "Pick a signature theme with live preview before publishing.",
+                                "Escolha um tema exclusivo com pré-visualização ao vivo.",
+                                "Choisissez un thème avec aperçu en direct avant publication."
+                            )
+                            else -> tr(
+                                "Configure fulfillment, payment options, and launch your dashboard.",
+                                "Configure entregas, pagamentos e inicie o seu painel.",
+                                "Configurez la livraison, les paiements et lancez votre tableau de bord."
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = previewAccent,
+                    trackColor = Color.White.copy(alpha = 0.22f)
+                )
+            }
+        }
+
+        // Animated Step Content
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (errorMsg != null) {
+                Surface(
+                    color = extra.dangerSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMsg.orEmpty(),
+                        color = extra.danger,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    if (targetState > initialState) {
+                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                            (slideOutHorizontally { -it / 3 } + fadeOut())
+                    } else {
+                        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
+                            (slideOutHorizontally { it / 3 } + fadeOut())
+                    }
+                },
+                label = "onboardStep"
+            ) { currentStep ->
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    when (currentStep) {
+                        0 -> {
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it; errorMsg = null },
+                                label = { Text(tr("Restaurant name *", "Nome do restaurante *", "Nom du restaurant *")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("onboard_name_input")
+                            )
+                            Text(tr("Cuisine category", "Categoria gastronómica", "Catégorie culinaire"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(RestaurantCategories.all) { cat ->
+                                    FilterChip(
+                                        selected = category == cat,
+                                        onClick = { category = cat },
+                                        label = { Text(localizeCategory(cat)) }
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = tagline,
+                                onValueChange = { tagline = it.take(140) },
+                                label = { Text(tr("Storefront tagline", "Slogan da vitrine", "Slogan de la vitrine")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = ownerName,
+                                onValueChange = { ownerName = it },
+                                label = { Text(tr("Owner / Manager full name *", "Nome do proprietário / gerente *", "Nom complet du responsable *")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("onboard_owner_input")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = phone,
+                                    onValueChange = { phone = it; errorMsg = null },
+                                    label = { Text(tr("Business phone *", "Telefone *", "Téléphone pro *")) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f).testTag("onboard_phone_input")
+                                )
+                                OutlinedTextField(
+                                    value = nif,
+                                    onValueChange = { nif = it },
+                                    label = { Text(tr("Tax ID / NIF", "NIF", "N° fiscal")) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(0.8f)
+                                )
+                            }
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it; errorMsg = null },
+                                label = { Text(tr("Business email *", "Email comercial *", "E-mail pro *")) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("onboard_email_input")
+                            )
+                        }
+
+                        1 -> {
+                            OutlinedTextField(
+                                value = neighborhood,
+                                onValueChange = { neighborhood = it; errorMsg = null },
+                                label = { Text(tr("City / Neighborhood *", "Cidade / Bairro *", "Ville / Quartier *")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("onboard_neighborhood_input")
+                            )
+                            OutlinedTextField(
+                                value = address,
+                                onValueChange = { address = it },
+                                label = { Text(tr("Full street address", "Morada completa", "Adresse complète")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = openingHours,
+                                    onValueChange = { openingHours = it },
+                                    label = { Text(tr("Opening hours", "Horário", "Horaires")) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1.3f)
+                                )
+                                OutlinedTextField(
+                                    value = capacity,
+                                    onValueChange = { capacity = it.filter { ch -> ch.isDigit() } },
+                                    label = { Text(tr("Seats", "Lugares", "Places")) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(0.7f)
+                                )
+                            }
+                            Text(tr("Price range", "Faixa de preço", "Gamme de prix"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                priceBands.forEach { band ->
+                                    FilterChip(
+                                        selected = priceBand == band,
+                                        onClick = { priceBand = band },
+                                        label = { Text(band, fontWeight = FontWeight.Bold) }
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (hasLocationPermission(context)) {
+                                        scope.launch {
+                                            val coords = fetchCurrentCoordinates(context)
+                                            if (coords != null) {
+                                                lat = coords.latitude
+                                                lng = coords.longitude
+                                                hasGpsPin = true
+                                            }
+                                        }
+                                    } else {
+                                        locationLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (hasGpsPin) Icons.Filled.CheckCircle else Icons.Filled.MyLocation,
+                                    contentDescription = null,
+                                    tint = if (hasGpsPin) extra.success else MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (hasGpsPin) tr("GPS pinned (${"%.4f".format(lat)}, ${"%.4f".format(lng)})", "GPS fixado (${"%.4f".format(lat)}, ${"%.4f".format(lng)})", "GPS fixé (${"%.4f".format(lat)}, ${"%.4f".format(lng)})")
+                                    else tr("Pin restaurant GPS location (optional)", "Fixar GPS do restaurante (opcional)", "Épingler la position GPS (optionnel)")
+                                )
+                            }
+                        }
+
+                        2 -> {
+                            // Live Mini Storefront Preview
+                            MiniStorefrontPreview(
+                                name = name.ifBlank { tr("Your Restaurant Name", "Nome do Restaurante", "Nom du restaurant") },
+                                category = localizeCategory(category),
+                                tagline = tagline.ifBlank { tr("Fresh flavors, crafted daily", "Sabores frescos todos os dias", "Saveurs fraîches au quotidien") },
+                                announcement = announcement,
+                                theme = selectedTheme,
+                                accent = previewAccent,
+                                etaMinutes = etaMinutes.toIntOrNull() ?: 35,
+                                acceptsDelivery = acceptsDelivery
+                            )
+
+                            Text(tr("Choose a storefront theme", "Escolha um tema para a vitrine", "Choisissez un thème de vitrine"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(StorefrontTheme.entries) { theme ->
+                                    val themeAccent = parseHexColor(theme.defaultAccentHex, Color(0xFFFF6B2C))
+                                    val selected = selectedTheme == theme
+                                    Surface(
+                                        modifier = Modifier
+                                            .width(132.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                selectedTheme = theme
+                                                accentHex = theme.defaultAccentHex
+                                            },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) themeAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) themeAccent else extra.cardBorder
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(themeAccent)
+                                            )
+                                            Text(theme.displayName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Text(theme.description, style = MaterialTheme.typography.labelSmall, color = extra.mutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text(tr("Brand accent color", "Cor de destaque da marca", "Couleur d'accentuation"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(partnerAccentPalette) { hex ->
+                                    val c = parseHexColor(hex, Color(0xFFFF6B2C))
+                                    val isSel = accentHex.equals(hex, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(
+                                                width = if (isSel) 3.dp else 1.dp,
+                                                color = if (isSel) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.5f),
+                                                shape = CircleShape
+                                            )
+                                            .clickable { accentHex = hex },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSel) {
+                                            Icon(Icons.Filled.Check, contentDescription = tr("Selected", "Seleccionado", "Sélectionné"), tint = Color.White, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = announcement,
+                                onValueChange = { announcement = it.take(200) },
+                                label = { Text(tr("Live storefront announcement (optional)", "Anúncio em destaque (opcional)", "Annonce en direct (optionnel)")) },
+                                placeholder = { Text(tr("e.g. Free delivery on orders above 10,000!", "ex: Entrega grátis acima de 10.000 Kz!", "ex : Livraison offerte dès 10 000 !")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        else -> {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, extra.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(tr("Accept Delivery Orders", "Aceitar Pedidos de Entrega", "Accepter les livraisons"), style = MaterialTheme.typography.titleSmall)
+                                        Switch(checked = acceptsDelivery, onCheckedChange = { acceptsDelivery = it })
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(tr("Accept Pickup / Takeaway", "Aceitar Levantamento", "Accepter à emporter"), style = MaterialTheme.typography.titleSmall)
+                                        Switch(checked = acceptsPickup, onCheckedChange = { acceptsPickup = it })
+                                    }
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = deliveryFee,
+                                    onValueChange = { deliveryFee = it.filter { c -> c.isDigit() } },
+                                    label = { Text(tr("Fee", "Taxa", "Frais")) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = minOrder,
+                                    onValueChange = { minOrder = it.filter { c -> c.isDigit() } },
+                                    label = { Text(tr("Min order", "Mínimo", "Minimum")) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = etaMinutes,
+                                    onValueChange = { etaMinutes = it.filter { c -> c.isDigit() } },
+                                    label = { Text(tr("ETA min", "Tempo min", "Délai min")) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                            }
+
+                            Text(tr("Accepted payment methods", "Métodos de pagamento aceites", "Moyens de paiement acceptés"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(PaymentMethod.entries) { method ->
+                                    val selected = method in selectedMethods
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            selectedMethods = if (selected && selectedMethods.size > 1) {
+                                                selectedMethods - method
+                                            } else {
+                                                selectedMethods + method
+                                            }
+                                        },
+                                        label = { Text(method.label) }
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = paymentHint,
+                                onValueChange = { paymentHint = it.take(160) },
+                                label = { Text(tr("Public payment instructions (optional)", "Instruções de pagamento (opcional)", "Instructions de paiement (optionnel)")) },
+                                placeholder = { Text(tr("e.g. Multicaixa Express #923000000 or IBAN", "ex: Multicaixa Express ou IBAN", "ex : référence mobile ou IBAN")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Ready to Launch Summary Card
+                            Surface(
+                                color = previewAccent.copy(alpha = 0.1f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, previewAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Storefront, contentDescription = null, tint = previewAccent)
+                                        Text(
+                                            text = tr(
+                                                "Ready to launch: ${name.ifBlank { "Your Storefront" }}",
+                                                "Pronto a lançar: ${name.ifBlank { "A sua Vitrine" }}",
+                                                "Prêt à lancer : ${name.ifBlank { "Votre Vitrine" }}"
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        text = "${selectedTheme.displayName} • ${neighborhood.ifBlank { tr("Location set", "Localização definida", "Lieu défini") }} • " +
+                                            "${tr("Fee", "Taxa", "Frais")} ${formatKz(deliveryFee.toIntOrNull() ?: 0)} • ${selectedMethods.size} ${tr("payment options", "pagamentos", "paiements")}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "You'll enter your full Storefront Management Dashboard immediately to add menu items, Daily Dishes, and promotions while Admin reviews your listing.",
+                                            "Entrará de imediato no seu Painel de Gestão para adicionar menus, Pratos do Dia e promoções enquanto a equipa revê a sua vitrine.",
+                                            "Vous accéderez immédiatement à votre tableau de bord pour ajouter menus, plats du jour et promotions pendant la validation."
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = extra.mutedText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Navigation Bar
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (step > 0) {
+                    OutlinedButton(
+                        onClick = { step -= 1; errorMsg = null },
+                        enabled = !isSubmitting,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(0.45f).height(52.dp)
+                    ) {
+                        Text(tr("Back", "Voltar", "Retour"))
+                    }
+                }
+                val step0Err = tr(
+                    "Please complete restaurant name, owner name, phone, and email.",
+                    "Preencha o nome do restaurante, proprietário, telefone e email.",
+                    "Veuillez renseigner le nom du restaurant, du responsable, le téléphone et l'e-mail."
+                )
+                val step1Err = tr(
+                    "Please enter your city or neighborhood.",
+                    "Indique a sua cidade ou bairro.",
+                    "Veuillez indiquer votre ville ou quartier."
+                )
+                val launchErr = tr(
+                    "Could not launch storefront.",
+                    "Não foi possível lançar a vitrine.",
+                    "Impossible de lancer la vitrine."
+                )
+                Button(
+                    onClick = {
+                        errorMsg = null
+                        when (step) {
+                            0 -> {
+                                if (name.isBlank() || ownerName.isBlank() || phone.isBlank() || email.isBlank()) {
+                                    errorMsg = step0Err
+                                } else {
+                                    step = 1
+                                }
+                            }
+                            1 -> {
+                                if (neighborhood.isBlank()) {
+                                    errorMsg = step1Err
+                                } else {
+                                    step = 2
+                                }
+                            }
+                            2 -> step = 3
+                            else -> {
+                                isSubmitting = true
+                                val cleanNeighborhood = neighborhood.trim()
+                                val draft = RestaurantEntity(
+                                    name = name.trim(),
+                                    ownerName = ownerName.trim(),
+                                    phone = phone.trim(),
+                                    email = email.trim(),
+                                    nif = nif.trim(),
+                                    municipality = cleanNeighborhood,
+                                    neighborhood = cleanNeighborhood,
+                                    address = address.trim().ifBlank { cleanNeighborhood },
+                                    latitude = lat,
+                                    longitude = lng,
+                                    distanceKm = 0.0,
+                                    category = category,
+                                    specialty = tagline.trim(),
+                                    description = tagline.trim(),
+                                    openingHours = openingHours.trim().ifBlank { "11:00 — 23:00" },
+                                    priceBand = priceBand,
+                                    avgPriceKz = minOrder.toIntOrNull() ?: 0,
+                                    rating = 0.0,
+                                    reviewCount = 0,
+                                    isOpen = true,
+                                    isApproved = false,
+                                    imageKey = "churrasco_lounge",
+                                    capacity = capacity.toIntOrNull()?.coerceIn(1, 2000) ?: 40,
+                                    storefrontTheme = selectedTheme.name,
+                                    tagline = tagline.trim(),
+                                    announcement = announcement.trim(),
+                                    brandColorHex = accentHex,
+                                    acceptsDelivery = acceptsDelivery,
+                                    acceptsPickup = acceptsPickup,
+                                    deliveryFeeKz = deliveryFee.toIntOrNull()?.coerceIn(0, 500000) ?: 0,
+                                    minOrderKz = minOrder.toIntOrNull()?.coerceIn(0, 5000000) ?: 0,
+                                    etaMinutes = etaMinutes.toIntOrNull()?.coerceIn(5, 240) ?: 35,
+                                    paymentMethodsCsv = selectedMethods.joinToString(",") { it.name },
+                                    paymentAccountHint = paymentHint.trim()
+                                )
+                                onLaunchStorefront(draft) { result ->
+                                    isSubmitting = false
+                                    result.onFailure { err ->
+                                        errorMsg = err.message ?: launchErr
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isSubmitting,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = previewAccent),
+                    modifier = Modifier
+                        .weight(if (step > 0) 0.55f else 1f)
+                        .height(52.dp)
+                        .testTag("partner_onboard_next_btn")
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else if (step < totalSteps - 1) {
+                        Text(tr("Continue", "Continuar", "Continuer"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    } else {
+                        Icon(Icons.Filled.RocketLaunch, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Launch Dashboard", "Abrir Painel", "Lancer le tableau de bord"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStorefrontPreview(
+    name: String,
+    category: String,
+    tagline: String,
+    announcement: String,
+    theme: StorefrontTheme,
+    accent: Color,
+    etaMinutes: Int,
+    acceptsDelivery: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shadowElevation = 4.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        when (theme) {
+                            StorefrontTheme.LUXURY_DARK -> listOf(Color(0xFF0F172A), Color(0xFF1E293B), accent.copy(alpha = 0.5f))
+                            StorefrontTheme.COASTAL -> listOf(Color(0xFF0C4A6E), Color(0xFF0369A1), accent.copy(alpha = 0.65f))
+                            StorefrontTheme.EDITORIAL -> listOf(Color(0xFF1C1917), Color(0xFF44403C), accent.copy(alpha = 0.5f))
+                            StorefrontTheme.BISTRO_GOLD -> listOf(Color(0xFF292524), Color(0xFF78350F), accent.copy(alpha = 0.65f))
+                            StorefrontTheme.CLASSIC -> listOf(Color(0xFF171717), accent.copy(alpha = 0.85f))
+                        }
+                    )
+                )
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(color = accent, shape = RoundedCornerShape(99.dp)) {
+                        Text(
+                            text = tr(
+                                "LIVE PREVIEW • ${theme.displayName.uppercase()}",
+                                "PRÉ-VISUALIZAÇÃO • ${theme.displayName.uppercase()}",
+                                "APERÇU EN DIRECT • ${theme.displayName.uppercase()}"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Surface(color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(99.dp)) {
+                        Text(
+                            text = category,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tagline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 2
+                )
+                if (announcement.isNotBlank()) {
+                    Surface(
+                        color = accent.copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = announcement,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (acceptsDelivery) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.DeliveryDining, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Text(tr("Delivery", "Entrega", "Livraison"), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("$etaMinutes min", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}

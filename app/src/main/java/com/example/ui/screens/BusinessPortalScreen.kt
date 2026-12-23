@@ -28,8 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -61,27 +67,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.FoodOrder
 import com.example.data.model.MenuCategories
 import com.example.data.model.MenuItemEntity
+import com.example.data.model.OrderStatus
+import com.example.data.model.PaymentStatus
 import com.example.data.model.PromotionEntity
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantCategories
 import com.example.data.model.RestaurantEntity
+import com.example.data.model.StorefrontTheme
+import com.example.data.model.parseHexColor
+import com.example.data.repository.CloudReservation
+import com.example.location.DeviceCoordinates
 import com.example.ui.components.AvailabilityBadge
+import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ReservationStatusBadge
 import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun BusinessPortalScreen(
     restaurants: List<RestaurantEntity>,
     menuItems: List<MenuItemEntity>,
     reservations: List<ReservationEntity>,
+    incomingReservations: List<CloudReservation>,
+    restaurantOrders: List<FoodOrder>,
     promotions: List<PromotionEntity>,
+    currentCloudUid: String,
     selectedDishPhotoUri: Uri?,
     onDishPhotoSelected: (Uri?) -> Unit,
     onBack: () -> Unit,
+    onPreviewStorefront: (Long) -> Unit,
+    onStartOnboarding: () -> Unit,
+    onSaveStorefront: (RestaurantEntity) -> Unit,
+    onAdvanceOrderStatus: (FoodOrder, OrderStatus) -> Unit,
+    onConfirmOrderPayment: (FoodOrder, PaymentStatus) -> Unit,
+    onDispatchCourier: (FoodOrder, String, String, Int, DeviceCoordinates?, Boolean) -> Unit,
+    onUpdateCloudReservationStatus: (String, String, ReservationStatus, String?) -> Unit,
     onAddMenuItem: (MenuItemEntity) -> Unit,
     onUpdateMenuItem: (MenuItemEntity) -> Unit,
     onDeleteMenuItem: (MenuItemEntity) -> Unit,
@@ -90,16 +115,35 @@ fun BusinessPortalScreen(
     onRegisterRestaurant: (RestaurantEntity) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
-    val approved = remember(restaurants) { restaurants.filter { it.isApproved } }
-    var activeRestaurantId by remember(approved) { mutableStateOf(approved.firstOrNull()?.id ?: 0L) }
-    val activeRestaurant = approved.find { it.id == activeRestaurantId } ?: approved.firstOrNull()
+    val managed = remember(restaurants, currentCloudUid) {
+        val owned = if (currentCloudUid.isNotBlank()) restaurants.filter { it.ownerUid == currentCloudUid } else emptyList()
+        val live = restaurants.filter { it.isApproved }
+        (owned + live).distinctBy { it.id }
+    }
+    var activeRestaurantId by remember(managed) { mutableStateOf(managed.firstOrNull()?.id ?: 0L) }
+    val activeRestaurant = managed.find { it.id == activeRestaurantId } ?: managed.firstOrNull()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Dashboard", "Menus", "Prato do Dia", "Reservas", "Promoções", "Registar")
+    val tabs = listOf(
+        tr("Dashboard", "Painel", "Tableau de bord"),
+        tr("Orders", "Pedidos", "Commandes"),
+        tr("Storefront", "Vitrine", "Vitrine"),
+        tr("Menus", "Menus", "Menus"),
+        tr("Daily Dish", "Prato do Dia", "Plat du jour"),
+        tr("Bookings", "Reservas", "Réservations"),
+        tr("Promos", "Promoções", "Promotions"),
+        tr("Register", "Registar", "Inscrire")
+    )
 
     val restMenu = remember(menuItems, activeRestaurantId) { menuItems.filter { it.restaurantId == activeRestaurantId } }
     val restDaily = remember(restMenu) { restMenu.filter { it.isDailyDish } }
     val restRes = remember(reservations, activeRestaurantId) { reservations.filter { it.restaurantId == activeRestaurantId } }
+    val restCloudRes = remember(incomingReservations, activeRestaurantId) {
+        incomingReservations.filter { activeRestaurantId == 0L || it.restaurantId == activeRestaurantId }
+    }
+    val restOrders = remember(restaurantOrders, activeRestaurantId) {
+        restaurantOrders.filter { activeRestaurantId == 0L || it.restaurantId == activeRestaurantId }
+    }
     val restPromos = remember(promotions, activeRestaurantId) { promotions.filter { it.restaurantId == activeRestaurantId } }
 
     var showAddDishDialog by remember { mutableStateOf(false) }
@@ -115,28 +159,90 @@ fun BusinessPortalScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("business_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("business_back_btn")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
+                }
+                Column {
+                    Text(tr("Storefront Dashboard", "Painel da Vitrine", "Tableau de bord"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(tr("Full restaurant management hub", "Centro de gestão do restaurante", "Gestion complète du restaurant"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                }
             }
-            Column {
-                Text("PITAQUI Business", style = MaterialTheme.typography.titleLarge)
-                Text("Portal de Gestão para Restaurantes", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+            TextButton(
+                onClick = onStartOnboarding,
+                modifier = Modifier.testTag("business_new_venue_btn")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(tr("New Venue", "Novo Espaço", "Nouveau lieu"), fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Storefront Command Header Card
+        if (activeRestaurant != null && selectedTab != 7) {
+            val activeAccent = parseHexColor(activeRestaurant.brandColorHex, MaterialTheme.colorScheme.primary)
+            val activeTheme = StorefrontTheme.fromRaw(activeRestaurant.storefrontTheme)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = if (activeRestaurant.isApproved) extra.successSoft else Color(0xFFFEF3C7),
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = if (activeRestaurant.isApproved) tr("LIVE", "ACTIVO", "EN LIGNE") else tr("PENDING REVIEW", "EM REVISÃO", "EN ATTENTE"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (activeRestaurant.isApproved) extra.success else Color(0xFFB45309),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = activeTheme.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(activeRestaurant.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onPreviewStorefront(activeRestaurant.id) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(48.dp).testTag("business_preview_storefront_btn")
+                    ) {
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(tr("Preview", "Ver", "Aperçu"))
+                    }
+                }
             }
         }
 
         // Restaurant selector chips
-        if (approved.isNotEmpty() && selectedTab != 5) {
+        if (managed.size > 1 && selectedTab != 7) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(approved) { r ->
+                items(managed) { r ->
                     FilterChip(
                         selected = activeRestaurantId == r.id,
                         onClick = { activeRestaurantId = r.id },
-                        label = { Text(r.name, maxLines = 1) }
+                        label = { Text(if (r.isApproved) r.name else "${r.name} (${tr("Draft", "Rascunho", "Brouillon")})", maxLines = 1) }
                     )
                 }
             }
@@ -154,18 +260,106 @@ fun BusinessPortalScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             when (selectedTab) {
-                0 -> if (activeRestaurant != null) {
+                0 -> if (activeRestaurant == null) {
                     item {
-                        val confirmed = restRes.count { it.status == ReservationStatus.CONFIRMED.name || it.status == ReservationStatus.COMPLETED.name }
-                        val conv = if (restRes.isEmpty()) 0 else (confirmed * 100 / restRes.size)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, extra.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                                Text(tr("Launch your first storefront", "Lance a sua primeira vitrine", "Lancez votre première vitrine"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    tr(
+                                        "Use our guided 4-step onboarding to brand your storefront, configure payments & delivery, and start managing orders and bookings in real time.",
+                                        "Use o assistente de 4 passos para personalizar a sua vitrine, configurar pagamentos e entregas e gerir pedidos em tempo real.",
+                                        "Utilisez l'assistant en 4 étapes pour personnaliser votre vitrine, configurer paiements et livraisons et gérer vos commandes en direct."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.mutedText
+                                )
+                                Button(
+                                    onClick = onStartOnboarding,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("business_launch_onboarding_btn")
+                                ) {
+                                    Icon(Icons.Filled.RocketLaunch, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(tr("Start Restaurant Onboarding", "Iniciar Configuração", "Démarrer l'inscription"), color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        val confirmed = restRes.count { it.status == ReservationStatus.CONFIRMED.name || it.status == ReservationStatus.COMPLETED.name } +
+                            restCloudRes.count { it.status == ReservationStatus.CONFIRMED.name || it.status == ReservationStatus.COMPLETED.name }
+                        val paidRevenue = restOrders.filter { it.paymentStatus == PaymentStatus.PAID }.sumOf { it.totalKz }
+                        val awaitingPayments = restOrders.count { it.paymentStatus == PaymentStatus.AWAITING_CONFIRMATION }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KpiCard("Visualizações", "${activeRestaurant.viewsCount}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                KpiCard("Reservas", "${restRes.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                            if (awaitingPayments > 0) {
+                                Surface(
+                                    color = Color(0xFFFEF3C7),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Filled.Payments, contentDescription = null, tint = Color(0xFFB45309))
+                                            Text(
+                                                tr(
+                                                    "$awaitingPayments payment(s) awaiting confirmation",
+                                                    "$awaitingPayments pagamento(s) a aguardar confirmação",
+                                                    "$awaitingPayments paiement(s) à confirmer"
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFF78350F),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        TextButton(onClick = { selectedTab = 1 }) {
+                                            Text(tr("Verify", "Verificar", "Vérifier"), color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KpiCard("Confirmadas", "$confirmed", extra.successSoft, extra.success, Modifier.weight(1f))
-                                KpiCard("Conversão", "$conv%", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                KpiCard(tr("Live Orders", "Pedidos", "Commandes"), "${restOrders.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                KpiCard(tr("Paid Revenue", "Receita Paga", "Revenus payés"), formatKz(paidRevenue), extra.successSoft, extra.success, Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                KpiCard(tr("Bookings", "Reservas", "Réservations"), "${restRes.size + restCloudRes.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                                KpiCard(tr("Confirmed", "Confirmadas", "Confirmées"), "$confirmed", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                            }
+                            // Storefront Readiness Checklist
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, extra.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(tr("Storefront Launch Checklist", "Lista de Lançamento da Vitrine", "Liste de lancement"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    ReadinessRow(tr("Brand theme & accent configured", "Tema e cor configurados", "Thème et couleur configurés"), activeRestaurant.tagline.isNotBlank(), tr("Edit", "Editar", "Modifier")) { selectedTab = 2 }
+                                    ReadinessRow(tr("Add your first menu dish (${restMenu.size} live)", "Adicione o primeiro prato (${restMenu.size})", "Ajoutez un plat (${restMenu.size})"), restMenu.isNotEmpty(), tr("Menus", "Menus", "Menus")) { selectedTab = 3 }
+                                    ReadinessRow(tr("Payment methods active", "Métodos de pagamento activos", "Paiements actifs"), activeRestaurant.paymentMethodsCsv.isNotBlank(), tr("Config", "Configurar", "Configurer")) { selectedTab = 2 }
+                                    ReadinessRow(
+                                        if (activeRestaurant.isApproved) tr("Verified & live for diners", "Verificado e público", "Vérifié et en ligne")
+                                        else tr("Pending admin verification", "A aguardar verificação", "En attente de validation"),
+                                        activeRestaurant.isApproved,
+                                        tr("Preview", "Ver", "Aperçu")
+                                    ) { onPreviewStorefront(activeRestaurant.id) }
+                                }
                             }
                             Card(
                                 shape = RoundedCornerShape(16.dp),
@@ -173,7 +367,7 @@ fun BusinessPortalScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Reservas por Estado", style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Bookings by Status", "Reservas por Estado", "Réservations par statut"), style = MaterialTheme.typography.titleSmall)
                                     val statusCounts = listOf(
                                         restRes.count { it.status == ReservationStatus.PENDING.name },
                                         restRes.count { it.status == ReservationStatus.CONFIRMED.name },
@@ -185,7 +379,11 @@ fun BusinessPortalScreen(
                                     val maxCount = statusCounts.maxOrNull()?.coerceAtLeast(1) ?: 1
                                     if (restRes.isEmpty()) {
                                         Text(
-                                            "Ainda sem reservas registadas para gerar o gráfico.",
+                                            tr(
+                                                "No bookings yet to build the chart.",
+                                                "Ainda sem reservas registadas para gerar o gráfico.",
+                                                "Aucune réservation pour générer le graphique."
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.mutedText
                                         )
@@ -206,16 +404,24 @@ fun BusinessPortalScreen(
                                             }
                                         }
                                     }
-                                    Text("Plano actual: ${activeRestaurant.subscriptionPlan} • Capacidade: ${activeRestaurant.capacity} lugares", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                    Text(
+                                        tr(
+                                            "Current plan: ${activeRestaurant.subscriptionPlan} • Capacity: ${activeRestaurant.capacity} seats",
+                                            "Plano actual: ${activeRestaurant.subscriptionPlan} • Capacidade: ${activeRestaurant.capacity} lugares",
+                                            "Forfait : ${activeRestaurant.subscriptionPlan} • Capacité : ${activeRestaurant.capacity} places"
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extra.mutedText
+                                    )
                                 }
                             }
                             Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Pratos Mais Visualizados", style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Most Viewed Dishes", "Pratos Mais Visualizados", "Plats les plus vus"), style = MaterialTheme.typography.titleSmall)
                                     restMenu.sortedByDescending { it.viewsCount }.take(3).forEach { dish ->
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(dish.name, style = MaterialTheme.typography.bodySmall)
-                                            Text("${dish.viewsCount} views", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text("${dish.viewsCount} ${tr("views", "vistas", "vues")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -224,6 +430,52 @@ fun BusinessPortalScreen(
                     }
                 }
                 1 -> {
+                    if (restOrders.isEmpty()) {
+                        item {
+                            EmptyStateView(
+                                icon = { Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                title = tr("No live food orders yet", "Sem pedidos ainda", "Aucune commande en direct"),
+                                subtitle = tr(
+                                    "Customer orders from your storefront appear here in real time for payment verification and live delivery dispatch.",
+                                    "Os pedidos dos clientes aparecem aqui em tempo real para verificação de pagamento e envio.",
+                                    "Les commandes des clients apparaissent ici en temps réel pour validation et livraison."
+                                )
+                            )
+                        }
+                    } else {
+                        items(restOrders, key = { "ord_${it.id}" }) { order ->
+                            IncomingOrderCard(
+                                order = order,
+                                onAdvanceStatus = onAdvanceOrderStatus,
+                                onConfirmPayment = onConfirmOrderPayment,
+                                onDispatchCourier = onDispatchCourier
+                            )
+                        }
+                    }
+                }
+                2 -> {
+                    if (activeRestaurant != null) {
+                        item {
+                            StorefrontDesignerCard(
+                                restaurant = activeRestaurant,
+                                onSaveStorefront = onSaveStorefront
+                            )
+                        }
+                    } else {
+                        item {
+                            EmptyStateView(
+                                icon = { Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                title = tr("No venue selected", "Nenhum espaço seleccionado", "Aucun lieu sélectionné"),
+                                subtitle = tr(
+                                    "Register your restaurant to customize your premium storefront.",
+                                    "Registe o seu restaurante para personalizar a sua vitrine premium.",
+                                    "Inscrivez votre restaurant pour personnaliser votre vitrine."
+                                )
+                            )
+                        }
+                    }
+                }
+                3 -> {
                     item {
                         Button(
                             onClick = { addAsDaily = false; showAddDishDialog = true },
@@ -232,7 +484,7 @@ fun BusinessPortalScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Adicionar prato ao menu", color = Color.White)
+                            Text(tr("Add menu dish", "Adicionar prato ao menu", "Ajouter un plat au menu"), color = Color.White)
                         }
                     }
                     items(restMenu, key = { it.id }) { item ->
@@ -251,13 +503,13 @@ fun BusinessPortalScreen(
                                     onCheckedChange = { onUpdateMenuItem(item.copy(isAvailable = it)) }
                                 )
                                 IconButton(onClick = { onDeleteMenuItem(item) }) {
-                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Remover", tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = tr("Remove", "Remover", "Supprimer"), tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
                     }
                 }
-                2 -> {
+                4 -> {
                     item {
                         Button(
                             onClick = { addAsDaily = true; showAddDishDialog = true },
@@ -266,7 +518,7 @@ fun BusinessPortalScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Publicar Prato do Dia", color = Color.White)
+                            Text(tr("Publish Daily Dish", "Publicar Prato do Dia", "Publier le plat du jour"), color = Color.White)
                         }
                     }
                     items(restDaily, key = { it.id }) { dish ->
@@ -278,23 +530,23 @@ fun BusinessPortalScreen(
                                 }
                                 Text("${formatKz(dish.priceKz)} • ${dish.dailyTimeWindow}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Stock: ${dish.dailyStock} un.", style = MaterialTheme.typography.labelLarge)
+                                    Text(tr("Stock: ${dish.dailyStock} units", "Stock: ${dish.dailyStock} un.", "Stock : ${dish.dailyStock} u."), style = MaterialTheme.typography.labelLarge)
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         IconButton(onClick = {
                                             val newStock = (dish.dailyStock - 1).coerceAtLeast(0)
                                             onUpdateMenuItem(dish.copy(dailyStock = newStock, isAvailable = if (dish.autoSoldOut && newStock == 0) false else dish.isAvailable))
                                         }) {
-                                            Icon(Icons.Filled.Remove, contentDescription = "Diminuir stock")
+                                            Icon(Icons.Filled.Remove, contentDescription = tr("Decrease stock", "Diminuir stock", "Réduire le stock"))
                                         }
                                         IconButton(onClick = {
                                             onUpdateMenuItem(dish.copy(dailyStock = dish.dailyStock + 1, isAvailable = true))
                                         }) {
-                                            Icon(Icons.Filled.Add, contentDescription = "Aumentar stock", tint = MaterialTheme.colorScheme.primary)
+                                            Icon(Icons.Filled.Add, contentDescription = tr("Increase stock", "Aumentar stock", "Augmenter le stock"), tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Esgotado automático quando stock = 0", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                    Text(tr("Auto sold-out when stock = 0", "Esgotado automático quando stock = 0", "Épuisé automatiquement à 0"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                                     Switch(
                                         checked = dish.autoSoldOut,
                                         onCheckedChange = { onUpdateMenuItem(dish.copy(autoSoldOut = it)) }
@@ -304,13 +556,29 @@ fun BusinessPortalScreen(
                         }
                     }
                 }
-                3 -> {
+                5 -> {
                     item {
                         var calMode by remember { mutableStateOf("Diário") }
+                        val calLabels = mapOf(
+                            "Diário" to tr("Daily", "Diário", "Jour"),
+                            "Semanal" to tr("Weekly", "Semanal", "Semaine"),
+                            "Mensal" to tr("Monthly", "Mensal", "Mois")
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Diário", "Semanal", "Mensal").forEach { m ->
-                                FilterChip(selected = calMode == m, onClick = { calMode = m }, label = { Text(m) })
+                                FilterChip(selected = calMode == m, onClick = { calMode = m }, label = { Text(calLabels[m] ?: m) })
                             }
+                        }
+                    }
+                    if (restCloudRes.isNotEmpty()) {
+                        item {
+                            Text(tr("Real-Time Incoming Bookings", "Reservas em Tempo Real", "Réservations en temps réel"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        items(restCloudRes, key = { "cloud_res_${it.id}" }) { cloudRes ->
+                            IncomingCloudReservationCard(
+                                res = cloudRes,
+                                onUpdateStatus = onUpdateCloudReservationStatus
+                            )
                         }
                     }
                     items(restRes, key = { it.id }) { res ->
@@ -321,31 +589,31 @@ fun BusinessPortalScreen(
                                     Text("${res.code} • ${res.guestName}", style = MaterialTheme.typography.titleSmall)
                                     ReservationStatusBadge(st)
                                 }
-                                Text("${res.dateLabel} às ${res.timeSlot} • ${res.partySize} pess. • ${res.guestPhone}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                Text("${res.dateLabel} • ${res.timeSlot} • ${res.partySize} ${tr("guests", "pess.", "pers.")} • ${res.guestPhone}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     Button(
                                         onClick = { onUpdateReservationStatus(res, ReservationStatus.CONFIRMED, null) },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Aceitar", color = Color.White, maxLines = 1) }
+                                    ) { Text(tr("Accept", "Aceitar", "Accepter"), color = Color.White, maxLines = 1) }
                                     OutlinedButton(
                                         onClick = { proposeDialogRes = res },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Alterar", maxLines = 1) }
+                                    ) { Text(tr("Change", "Alterar", "Modifier"), maxLines = 1) }
                                     OutlinedButton(
                                         onClick = { onUpdateReservationStatus(res, ReservationStatus.CANCELLED, null) },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Rejeitar", maxLines = 1) }
+                                    ) { Text(tr("Reject", "Rejeitar", "Refuser"), maxLines = 1) }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     FilterChip(selected = st == ReservationStatus.CHECKED_IN, onClick = { onUpdateReservationStatus(res, ReservationStatus.CHECKED_IN, null) }, label = { Text("Check-in") })
-                                    FilterChip(selected = st == ReservationStatus.COMPLETED, onClick = { onUpdateReservationStatus(res, ReservationStatus.COMPLETED, null) }, label = { Text("Concluir") })
-                                    FilterChip(selected = st == ReservationStatus.NO_SHOW, onClick = { onUpdateReservationStatus(res, ReservationStatus.NO_SHOW, null) }, label = { Text("Falta") })
+                                    FilterChip(selected = st == ReservationStatus.COMPLETED, onClick = { onUpdateReservationStatus(res, ReservationStatus.COMPLETED, null) }, label = { Text(tr("Complete", "Concluir", "Terminer")) })
+                                    FilterChip(selected = st == ReservationStatus.NO_SHOW, onClick = { onUpdateReservationStatus(res, ReservationStatus.NO_SHOW, null) }, label = { Text(tr("No-show", "Falta", "Absent")) })
                                 }
                             }
                         }
                     }
                 }
-                4 -> {
+                6 -> {
                     item {
                         Button(
                             onClick = { showAddPromoDialog = true },
@@ -354,7 +622,7 @@ fun BusinessPortalScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Criar Promoção / Happy Hour", color = Color.White)
+                            Text(tr("Create Promotion / Happy Hour", "Criar Promoção / Happy Hour", "Créer une promotion"), color = Color.White)
                         }
                     }
                     items(restPromos, key = { it.id }) { promo ->
@@ -371,7 +639,7 @@ fun BusinessPortalScreen(
                         }
                     }
                 }
-                5 -> {
+                7 -> {
                     item {
                         RegisterRestaurantForm(onSubmit = { rest ->
                             onRegisterRestaurant(rest)
@@ -403,14 +671,19 @@ fun BusinessPortalScreen(
                 onDishPhotoSelected(null)
                 showAddDishDialog = false
             },
-            title = { Text(if (addAsDaily) "Publicar Prato do Dia" else "Novo Prato") },
+            title = {
+                Text(
+                    if (addAsDaily) tr("Publish Daily Dish", "Publicar Prato do Dia", "Publier le plat du jour")
+                    else tr("New Dish", "Novo Prato", "Nouveau plat")
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome do prato") }, singleLine = true)
-                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("Preço (Kz)") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Descrição") })
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Dish name", "Nome do prato", "Nom du plat")) }, singleLine = true)
+                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text(tr("Price (Kz)", "Preço (Kz)", "Prix (Kz)")) }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(tr("Description", "Descrição", "Description")) })
                     if (addAsDaily) {
-                        OutlinedTextField(value = stockText, onValueChange = { stockText = it }, label = { Text("Quantidade disponível") }, singleLine = true)
+                        OutlinedTextField(value = stockText, onValueChange = { stockText = it }, label = { Text(tr("Available quantity", "Quantidade disponível", "Quantité disponible")) }, singleLine = true)
                     }
                     OutlinedButton(
                         onClick = {
@@ -427,8 +700,8 @@ fun BusinessPortalScreen(
                         Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (selectedDishPhotoUri != null) "Alterar foto seleccionada"
-                            else "Seleccionar foto do prato"
+                            if (selectedDishPhotoUri != null) tr("Change selected photo", "Alterar foto seleccionada", "Changer la photo")
+                            else tr("Select dish photo", "Seleccionar foto do prato", "Choisir une photo")
                         )
                     }
                     if (selectedDishPhotoUri != null) {
@@ -438,19 +711,28 @@ fun BusinessPortalScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Foto pronta: ${selectedDishPhotoUri.lastPathSegment ?: "imagem"}",
+                                text = tr(
+                                    "Photo ready: ${selectedDishPhotoUri.lastPathSegment ?: "image"}",
+                                    "Foto pronta: ${selectedDishPhotoUri.lastPathSegment ?: "imagem"}",
+                                    "Photo prête : ${selectedDishPhotoUri.lastPathSegment ?: "image"}"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = extra.success,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = { onDishPhotoSelected(null) }) {
-                                Text("Remover")
+                                Text(tr("Remove", "Remover", "Supprimer"))
                             }
                         }
                     }
                 }
             },
             confirmButton = {
+                val defaultDesc = tr(
+                    "Dish prepared fresh today.",
+                    "Prato preparado hoje com ingredientes frescos.",
+                    "Plat préparé aujourd'hui avec des ingrédients frais."
+                )
                 Button(onClick = {
                     if (name.isNotBlank()) {
                         onAddMenuItem(
@@ -459,7 +741,7 @@ fun BusinessPortalScreen(
                                 restaurantName = activeRestaurant.name,
                                 category = cat,
                                 name = name.trim(),
-                                description = desc.ifBlank { "Prato preparado hoje com ingredientes frescos." },
+                                description = desc.ifBlank { defaultDesc },
                                 priceKz = priceText.toIntOrNull() ?: 4000,
                                 imageKey = selectedDishPhotoUri?.toString() ?: activeRestaurant.imageKey,
                                 isDailyDish = addAsDaily,
@@ -469,33 +751,40 @@ fun BusinessPortalScreen(
                         onDishPhotoSelected(null)
                         showAddDishDialog = false
                     }
-                }) { Text("Publicar", color = Color.White) }
+                }) { Text(tr("Publish", "Publicar", "Publier"), color = Color.White) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     onDishPhotoSelected(null)
                     showAddDishDialog = false
-                }) { Text("Cancelar") }
+                }) { Text(tr("Cancel", "Cancelar", "Annuler")) }
             }
         )
     }
 
     if (showAddPromoDialog && activeRestaurant != null) {
+        val defaultValid = tr("Today until 21:00", "Hoje até 21:00", "Aujourd'hui jusqu'à 21h00")
         var title by remember { mutableStateOf("") }
         var discount by remember { mutableStateOf("-20%") }
-        var valid by remember { mutableStateOf("Hoje até 21:00") }
+        var valid by remember { mutableStateOf(defaultValid) }
 
         AlertDialog(
             onDismissRequest = { showAddPromoDialog = false },
-            title = { Text("Nova Promoção") },
+            title = { Text(tr("New Promotion", "Nova Promoção", "Nouvelle promotion")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Título da campanha") }, singleLine = true)
-                    OutlinedTextField(value = discount, onValueChange = { discount = it }, label = { Text("Desconto (ex: -15%, 2x1)") }, singleLine = true)
-                    OutlinedTextField(value = valid, onValueChange = { valid = it }, label = { Text("Validade") }, singleLine = true)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(tr("Campaign title", "Título da campanha", "Titre de la campagne")) }, singleLine = true)
+                    OutlinedTextField(value = discount, onValueChange = { discount = it }, label = { Text(tr("Discount (e.g. -15%, 2x1)", "Desconto (ex: -15%, 2x1)", "Remise (ex : -15 %, 2x1)")) }, singleLine = true)
+                    OutlinedTextField(value = valid, onValueChange = { valid = it }, label = { Text(tr("Validity", "Validade", "Validité")) }, singleLine = true)
                 }
             },
             confirmButton = {
+                val defaultSubtitle = tr(
+                    "Campaign created in PITAQUI Business",
+                    "Campanha criada no PITAQUI Business",
+                    "Campagne créée dans PITAQUI Business"
+                )
+                val promoTypeLabel = tr("Discount", "Desconto", "Remise")
                 Button(onClick = {
                     if (title.isNotBlank()) {
                         onAddPromotion(
@@ -503,8 +792,8 @@ fun BusinessPortalScreen(
                                 restaurantId = activeRestaurant.id,
                                 restaurantName = activeRestaurant.name,
                                 title = title.trim(),
-                                subtitle = "Campanha criada no PITAQUI Business",
-                                promoType = "Desconto",
+                                subtitle = defaultSubtitle,
+                                promoType = promoTypeLabel,
                                 discountLabel = discount,
                                 validUntil = valid,
                                 imageKey = activeRestaurant.imageKey
@@ -512,9 +801,9 @@ fun BusinessPortalScreen(
                         )
                         showAddPromoDialog = false
                     }
-                }) { Text("Publicar", color = Color.White) }
+                }) { Text(tr("Publish", "Publicar", "Publier"), color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { showAddPromoDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showAddPromoDialog = false }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
         )
     }
 
@@ -522,17 +811,17 @@ fun BusinessPortalScreen(
         var newTime by remember { mutableStateOf("14:00") }
         AlertDialog(
             onDismissRequest = { proposeDialogRes = null },
-            title = { Text("Propor novo horário") },
+            title = { Text(tr("Propose new time", "Propor novo horário", "Proposer un nouvel horaire")) },
             text = {
-                OutlinedTextField(value = newTime, onValueChange = { newTime = it }, label = { Text("Novo horário (ex: 14:00)") }, singleLine = true)
+                OutlinedTextField(value = newTime, onValueChange = { newTime = it }, label = { Text(tr("New time (e.g. 14:00)", "Novo horário (ex: 14:00)", "Nouvel horaire (ex : 14:00)")) }, singleLine = true)
             },
             confirmButton = {
                 Button(onClick = {
                     onUpdateReservationStatus(proposeDialogRes!!, ReservationStatus.PROPOSED_CHANGE, newTime)
                     proposeDialogRes = null
-                }) { Text("Enviar proposta", color = Color.White) }
+                }) { Text(tr("Send proposal", "Enviar proposta", "Envoyer"), color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { proposeDialogRes = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { proposeDialogRes = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
         )
     }
 }
@@ -552,16 +841,24 @@ private fun RegisterRestaurantForm(onSubmit: (RestaurantEntity) -> Unit) {
     val canSubmit = name.isNotBlank() && phone.isNotBlank() && email.isNotBlank()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Registar Novo Restaurante", style = MaterialTheme.typography.titleLarge)
-        Text("Todos os novos estabelecimentos ficam pendentes de aprovação pelo Super Admin antes da publicação.", style = MaterialTheme.typography.bodySmall, color = LocalPitaquiColors.current.mutedText)
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome do estabelecimento") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text("Proprietário / Responsável") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telefone (ex: +244 ...)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = nif, onValueChange = { nif = it }, label = { Text("NIF (opcional)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = neighborhood, onValueChange = { neighborhood = it }, label = { Text("Bairro / Cidade") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Endereço completo") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("Capacidade de lugares") }, modifier = Modifier.fillMaxWidth())
+        Text(tr("Register New Restaurant", "Registar Novo Restaurante", "Inscrire un restaurant"), style = MaterialTheme.typography.titleLarge)
+        Text(
+            tr(
+                "All new venues stay pending until verified by Admin before public listing.",
+                "Todos os novos estabelecimentos ficam pendentes de aprovação pelo Super Admin antes da publicação.",
+                "Tout nouvel établissement reste en attente de validation avant publication."
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalPitaquiColors.current.mutedText
+        )
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Venue name", "Nome do estabelecimento", "Nom du restaurant")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text(tr("Owner / Manager", "Proprietário / Responsável", "Propriétaire / Gérant")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr("Phone", "Telefone", "Téléphone")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(tr("Email", "Email", "E-mail")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = nif, onValueChange = { nif = it }, label = { Text(tr("Tax ID / NIF (optional)", "NIF (opcional)", "N° fiscal (optionnel)")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = neighborhood, onValueChange = { neighborhood = it }, label = { Text(tr("Neighborhood / City", "Bairro / Cidade", "Quartier / Ville")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(tr("Full address", "Endereço completo", "Adresse complète")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text(tr("Seating capacity", "Capacidade de lugares", "Capacité en places")) }, modifier = Modifier.fillMaxWidth())
         Button(
             onClick = {
                 if (canSubmit) {
@@ -569,7 +866,7 @@ private fun RegisterRestaurantForm(onSubmit: (RestaurantEntity) -> Unit) {
                     onSubmit(
                         RestaurantEntity(
                             name = name.trim(),
-                            ownerName = owner.trim().ifBlank { "Responsável" },
+                            ownerName = owner.trim().ifBlank { "Manager" },
                             phone = phone.trim(),
                             email = email.trim(),
                             nif = nif.trim(),
@@ -599,7 +896,43 @@ private fun RegisterRestaurantForm(onSubmit: (RestaurantEntity) -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Submeter para Aprovação", color = Color.White)
+            Text(tr("Submit for Approval", "Submeter para Aprovação", "Soumettre pour validation"), color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ReadinessRow(
+    label: String,
+    done: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    val extra = LocalPitaquiColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (done) extra.success else extra.mutedText,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (done) MaterialTheme.colorScheme.onSurface else extra.mutedText
+            )
+        }
+        TextButton(onClick = onClick) {
+            Text(actionLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

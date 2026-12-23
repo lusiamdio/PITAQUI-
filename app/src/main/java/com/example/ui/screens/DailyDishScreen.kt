@@ -62,6 +62,7 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +80,13 @@ fun DailyDishScreen(
     var showCompareSheet by remember { mutableStateOf(false) }
 
     val sortOptions = listOf("Todos", "Menor preço", "Mais populares", "Tradicionais", "Peixe & Marisco")
+    val sortLabels = mapOf(
+        "Todos" to tr("All", "Todos", "Tous"),
+        "Menor preço" to tr("Lowest price", "Menor preço", "Prix croissant"),
+        "Mais populares" to tr("Most popular", "Mais populares", "Plus populaires"),
+        "Tradicionais" to tr("Traditional", "Tradicionais", "Traditionnels"),
+        "Peixe & Marisco" to tr("Seafood", "Peixe & Marisco", "Fruits de mer")
+    )
     val restMap = remember(restaurants) { restaurants.associateBy { it.id } }
 
     val dailyDishes = remember(menuItems, sortFilter, showOnlyAvailable) {
@@ -124,9 +132,13 @@ fun DailyDishScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Prato do Dia", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr("Daily Dish", "Prato do Dia", "Plat du jour"), style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            "Actualizado pelos restaurantes • Compare até 3 pratos",
+                            tr(
+                                "Updated by restaurants • Compare up to 3 dishes",
+                                "Actualizado pelos restaurantes • Compare até 3 pratos",
+                                "Mis à jour par les restaurants • Comparez jusqu'à 3 plats"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = extra.mutedText
                         )
@@ -138,7 +150,7 @@ fun DailyDishScreen(
                         FilterChip(
                             selected = sortFilter == option,
                             onClick = { sortFilter = option },
-                            label = { Text(option) },
+                            label = { Text(sortLabels[option] ?: option) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = Color.White
@@ -149,7 +161,7 @@ fun DailyDishScreen(
                         FilterChip(
                             selected = showOnlyAvailable,
                             onClick = { showOnlyAvailable = !showOnlyAvailable },
-                            label = { Text("Só disponíveis") }
+                            label = { Text(tr("Available only", "Só disponíveis", "Disponibles")) }
                         )
                     }
                 }
@@ -159,11 +171,23 @@ fun DailyDishScreen(
                 val hasAnyDaily = menuItems.any { it.isDailyDish }
                 EmptyStateView(
                     icon = { Icon(Icons.Filled.LocalDining, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    title = if (hasAnyDaily) "Sem pratos para este filtro" else "Sem pratos do dia publicados",
-                    subtitle = if (hasAnyDaily) {
-                        "Altere os filtros para ver mais opções disponíveis hoje."
+                    title = if (hasAnyDaily) {
+                        tr("No dishes match this filter", "Sem pratos para este filtro", "Aucun plat pour ce filtre")
                     } else {
-                        "Assim que os restaurantes parceiros publicarem os seus pratos do dia, aparecerão aqui."
+                        tr("No daily dishes published", "Sem pratos do dia publicados", "Aucun plat du jour publié")
+                    },
+                    subtitle = if (hasAnyDaily) {
+                        tr(
+                            "Change filters to see more options available today.",
+                            "Altere os filtros para ver mais opções disponíveis hoje.",
+                            "Modifiez les filtres pour voir plus d'options aujourd'hui."
+                        )
+                    } else {
+                        tr(
+                            "As soon as partner restaurants publish daily specials, they will appear here.",
+                            "Assim que os restaurantes parceiros publicarem os seus pratos do dia, aparecerão aqui.",
+                            "Dès que nos restaurants partenaires publieront leurs plats du jour, ils apparaîtront ici."
+                        )
                     }
                 )
             } else {
@@ -267,7 +291,7 @@ fun DailyDishScreen(
                                                 checked = isSelectedForCompare,
                                                 onCheckedChange = { onToggleCompare(dish.id) }
                                             )
-                                            Text("Comparar", style = MaterialTheme.typography.labelSmall)
+                                            Text(tr("Compare", "Comparar", "Comparer"), style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }
@@ -298,19 +322,27 @@ fun DailyDishScreen(
                 ) {
                     Column {
                         Text(
-                            "${compareDishIds.size} pratos seleccionados",
+                            tr(
+                                "${compareDishIds.size} dishes selected",
+                                "${compareDishIds.size} pratos seleccionados",
+                                "${compareDishIds.size} plats sélectionnés"
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSecondary
                         )
                         Text(
-                            "Toque para comparar preços e stock",
+                            tr(
+                                "Tap to compare prices & stock",
+                                "Toque para comparar preços e stock",
+                                "Touchez pour comparer les prix et le stock"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.72f)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onClearCompare) {
-                            Text("Limpar", color = Color.White.copy(alpha = 0.8f))
+                            Text(tr("Clear", "Limpar", "Effacer"), color = Color.White.copy(alpha = 0.8f))
                         }
                         Button(
                             onClick = { showCompareSheet = true },
@@ -318,7 +350,7 @@ fun DailyDishScreen(
                         ) {
                             Icon(Icons.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Comparar")
+                            Text(tr("Compare", "Comparar", "Comparer"))
                         }
                     }
                 }
@@ -334,7 +366,10 @@ fun DailyDishScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Comparação de Pratos do Dia", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    tr("Daily Dish Comparison", "Comparação de Pratos do Dia", "Comparaison des plats du jour"),
+                    style = MaterialTheme.typography.titleLarge
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -368,9 +403,17 @@ fun DailyDishScreen(
                                 )
                                 Text(dish.restaurantName, style = MaterialTheme.typography.labelSmall, color = extra.mutedText, maxLines = 1)
                                 AvailabilityBadge(dish.computedAvailability())
-                                Text("Horário: ${dish.dailyTimeWindow}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                                 Text(
-                                    "Stock: ${if (dish.computedAvailability() == DailyDishAvailability.SOLD_OUT) "Esgotado" else "${dish.dailyStock} un."}",
+                                    tr("Hours: ${dish.dailyTimeWindow}", "Horário: ${dish.dailyTimeWindow}", "Horaire : ${dish.dailyTimeWindow}"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
+                                Text(
+                                    tr(
+                                        "Stock: ${if (dish.computedAvailability() == DailyDishAvailability.SOLD_OUT) "Sold out" else "${dish.dailyStock} left"}",
+                                        "Stock: ${if (dish.computedAvailability() == DailyDishAvailability.SOLD_OUT) "Esgotado" else "${dish.dailyStock} un."}",
+                                        "Stock : ${if (dish.computedAvailability() == DailyDishAvailability.SOLD_OUT) "Épuisé" else "${dish.dailyStock} disp."}"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }

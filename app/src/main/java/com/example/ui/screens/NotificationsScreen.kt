@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NotificationEntity
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun NotificationsScreen(
@@ -61,12 +62,12 @@ fun NotificationsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
                 }
-                Text("Notificações", style = MaterialTheme.typography.titleLarge)
+                Text(tr("Notifications", "Notificações", "Notifications"), style = MaterialTheme.typography.titleLarge)
             }
             TextButton(onClick = onMarkAllRead) {
-                Text("Marcar lidas")
+                Text(tr("Mark all read", "Marcar lidas", "Tout lire"))
             }
         }
 

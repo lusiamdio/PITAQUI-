@@ -61,6 +61,7 @@ import com.example.data.model.RestaurantEntity
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.RestaurantCard
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 import kotlin.math.roundToInt
 
 @Composable
@@ -130,6 +131,15 @@ fun DiscoverScreen(
             }
     }
 
+    val quickFilterLabels = mapOf(
+        "Próximo de mim" to tr("Near me", "Próximo de mim", "Près de moi"),
+        "Aberto agora" to tr("Open now", "Aberto agora", "Ouvert"),
+        "Menor preço" to tr("Lowest price", "Menor preço", "Prix croissant"),
+        "Mais bem avaliados" to tr("Top rated", "Mais bem avaliados", "Mieux notés"),
+        "Prato do dia" to tr("Daily dish", "Prato do dia", "Plat du jour"),
+        "Promoções" to tr("Deals", "Promoções", "Promotions")
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,18 +155,21 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Descobrir Restaurantes", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    tr("Discover Restaurants", "Descobrir Restaurantes", "Découvrir les restaurants"),
+                    style = MaterialTheme.typography.headlineMedium
+                )
             }
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Pesquisar restaurante, prato ou bairro...") },
+                placeholder = { Text(tr("Search restaurant, dish or neighborhood...", "Pesquisar restaurante, prato ou bairro...", "Rechercher un restaurant, plat ou quartier...")) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpar pesquisa")
+                            Icon(Icons.Filled.Close, contentDescription = tr("Clear search", "Limpar pesquisa", "Effacer la recherche"))
                         }
                     }
                 },
@@ -173,7 +186,7 @@ fun DiscoverScreen(
                     icon = { Icon(Icons.Filled.FormatListBulleted, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.testTag("discover_list_toggle")
                 ) {
-                    Text("Lista (${filtered.size})")
+                    Text(tr("List (${filtered.size})", "Lista (${filtered.size})", "Liste (${filtered.size})"))
                 }
                 SegmentedButton(
                     selected = isMapView,
@@ -182,7 +195,7 @@ fun DiscoverScreen(
                     icon = { Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.testTag("discover_map_toggle")
                 ) {
-                    Text("Mapa Luanda")
+                    Text(tr("Map", "Mapa", "Carte"))
                 }
             }
         }
@@ -196,7 +209,7 @@ fun DiscoverScreen(
                 FilterChip(
                     selected = activeFilter == filter,
                     onClick = { activeFilter = filter },
-                    label = { Text(filter) },
+                    label = { Text(quickFilterLabels[filter] ?: filter) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = Color.White
@@ -214,7 +227,7 @@ fun DiscoverScreen(
                 FilterChip(
                     selected = selectedCategory == cat,
                     onClick = { onCategoryChange(cat) },
-                    label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
+                    label = { Text(localizeCategory(cat), style = MaterialTheme.typography.labelSmall) }
                 )
             }
         }
@@ -222,13 +235,25 @@ fun DiscoverScreen(
         if (filtered.isEmpty()) {
             EmptyStateView(
                 icon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                title = if (restaurants.isEmpty()) "Sem restaurantes publicados" else "Nenhum restaurante encontrado",
-                subtitle = if (restaurants.isEmpty()) {
-                    "Os restaurantes aprovados na sua região aparecerão aqui com menus, horários e reservas."
+                title = if (restaurants.isEmpty()) {
+                    tr("No published restaurants", "Sem restaurantes publicados", "Aucun restaurant publié")
                 } else {
-                    "Experimente limpar os filtros ou pesquisar outro prato ou bairro."
+                    tr("No restaurants found", "Nenhum restaurante encontrado", "Aucun restaurant trouvé")
                 },
-                actionLabel = if (restaurants.isEmpty()) null else "Limpar filtros",
+                subtitle = if (restaurants.isEmpty()) {
+                    tr(
+                        "Approved restaurants in your area will appear here with menus, hours, and bookings.",
+                        "Os restaurantes aprovados na sua região aparecerão aqui com menus, horários e reservas.",
+                        "Les restaurants approuvés dans votre région apparaîtront ici avec menus, horaires et réservations."
+                    )
+                } else {
+                    tr(
+                        "Try clearing your filters or searching another dish or neighborhood.",
+                        "Experimente limpar os filtros ou pesquisar outro prato ou bairro.",
+                        "Essayez d'effacer les filtres ou de rechercher un autre plat ou quartier."
+                    )
+                },
+                actionLabel = if (restaurants.isEmpty()) null else tr("Clear filters", "Limpar filtros", "Effacer les filtres"),
                 onAction = {
                     onSearchChange("")
                     onCategoryChange("Todos")
@@ -296,7 +321,11 @@ fun DiscoverScreen(
                             modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                         ) {
                             Text(
-                                "Mapa esquemático de Luanda (${filtered.size} locais)",
+                                tr(
+                                    "Schematic map (${filtered.size} places)",
+                                    "Mapa esquemático (${filtered.size} locais)",
+                                    "Carte schématique (${filtered.size} lieux)"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF171717),
                                 fontWeight = FontWeight.Bold,
@@ -398,7 +427,7 @@ fun DiscoverScreen(
                                         modifier = Modifier.clickable { onReserveClick(activeRest.id) }
                                     ) {
                                         Text(
-                                            "Reservar",
+                                            tr("Reserve", "Reservar", "Réserver"),
                                             color = Color.White,
                                             style = MaterialTheme.typography.labelMedium,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)

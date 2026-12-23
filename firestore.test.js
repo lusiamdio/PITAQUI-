@@ -307,4 +307,224 @@ test("Shared catalog enforces public approved reads, BUSINESS writes, and ADMIN 
   await assertSucceeds(guest.collection("menu_items").get());
 });
 
+test("Orders, payment verification, delivery tracking, and restaurant booking access are strictly scoped", async () => {
+  const customer = testEnv.authenticatedContext("cust_1").firestore();
+  const biz = testEnv.authenticatedContext("biz_owner").firestore();
+  const stranger = testEnv.authenticatedContext("stranger_9").firestore();
+  const admin = testEnv
+    .authenticatedContext("admin_1", { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Create customer & biz profiles
+  await assertSucceeds(
+    biz.collection("users").doc("biz_owner").set({
+      userId: "biz_owner",
+      fullName: "Rest Owner",
+      role: "CONSUMER",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("users").doc("biz_owner").update({
+      role: "BUSINESS",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Customer creates valid order (cannot mark PAID on create)
+  const baseOrder = {
+    userId: "cust_1",
+    orderCode: "ORD-7788",
+    restaurantId: 202,
+    restaurantOwnerUid: "biz_owner",
+    restaurantName: "Sabor Real",
+    customerName: "Maria",
+    customerPhone: "+244 923 555 444",
+    fulfillmentType: "DELIVERY",
+    deliveryAddress: "Maianga Rua 4",
+    deliveryLat: -8.83,
+    deliveryLng: 13.23,
+    restaurantLat: -8.81,
+    restaurantLng: 13.23,
+    itemsSummary: "2x Grilled Fish",
+    itemCount: 2,
+    subtotalKz: 9000,
+    deliveryFeeKz: 1000,
+    totalKz: 10000,
+    paymentMethod: "MULTICAIXA_EXPRESS",
+    paymentStatus: "PENDING",
+    orderStatus: "PLACED",
+    etaMinutes: 35,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertFails(
+    customer.collection("orders").doc("ord_bad_paid").set({ ...baseOrder, paymentStatus: "PAID" })
+  );
+  await assertFails(
+    customer.collection("orders").doc("ord_bad_total").set({ ...baseOrder, totalKz: 500 })
+  );
+  await assertSucceeds(customer.collection("orders").doc("ord_1").set(baseOrder));
+
+  // Stranger cannot read order
+  await assertFails(stranger.collection("orders").doc("ord_1").get());
+
+  // Customer submits payment reference (PENDING -> AWAITING_CONFIRMATION), cannot self-mark PAID
+  await assertFails(
+    customer.collection("orders").doc("ord_1").update({
+      paymentStatus: "PAID",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(
+    customer.collection("orders").doc("ord_1").update({
+      paymentReference: "MCX-998877",
+      paymentStatus: "AWAITING_CONFIRMATION",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Restaurant owner confirms payment and updates live courier GPS + status
+  await assertSucceeds(
+    biz.collection("orders").doc("ord_1").update({
+      paymentStatus: "PAID",
+      orderStatus: "OUT_FOR_DELIVERY",
+      courierName: "Carlos",
+      courierPhone: "+244 923 111 000",
+      courierLat: -8.82,
+      courierLng: 13.23,
+      etaMinutes: 12,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Customer & owner can read; reservation owner access also works
+  await assertSucceeds(customer.collection("orders").doc("ord_1").get());
+  await assertSucceeds(biz.collection("orders").where("restaurantOwnerUid", "==", "biz_owner").get());
+
+  await assertSucceeds(
+    customer.collection("reservations").doc("res_biz_1").set({
+      userId: "cust_1",
+      code: "PTQ-9001",
+      restaurantId: 202,
+      restaurantOwnerUid: "biz_owner",
+      restaurantName: "Sabor Real",
+      guestName: "Maria",
+      guestPhone: "+244 923 555 444",
+      dateLabel: "Hoje",
+      timeSlot: "20:00",
+      partySize: 4,
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    biz.collection("reservations").doc("res_biz_1").update({
+      status: "CONFIRMED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(stranger.collection("reservations").doc("res_biz_1").get());
+
+  // Storefront theme update allowed for owner
+  await assertSucceeds(
+    biz.collection("restaurants").doc("rest_202").set({
+      numericId: 202,
+      ownerUid: "biz_owner",
+      name: "Sabor Real",
+      category: "Restaurantes",
+      open: true,
+      sponsored: false,
+      approved: false,
+      suspended: false,
+      capacity: 40,
+      storefrontTheme: "LUXURY_DARK",
+      brandColorHex: "#D4AF37",
+      tagline: "Signature dining experience",
+      acceptsDelivery: true,
+      acceptsPickup: true,
+      deliveryFeeKz: 1000,
+      minOrderKz: 3000,
+      etaMinutes: 35,
+      paymentMethodsCsv: "MULTICAIXA_EXPRESS,CASH",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Restaurant partner self-onboarding allows CONSUMER->BUSINESS only and keeps approval locked", async () => {
+  const partner = testEnv.authenticatedContext("partner_new").firestore();
+  const stranger = testEnv.authenticatedContext("stranger_new").firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Cannot self-assign ADMIN or CORPORATE during sign-up
+  await assertFails(
+    partner.collection("users").doc("partner_new").set({
+      userId: "partner_new",
+      fullName: "Chef Novo",
+      role: "CORPORATE",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Create CONSUMER profile then self-onboard to BUSINESS
+  await assertSucceeds(
+    partner.collection("users").doc("partner_new").set({
+      userId: "partner_new",
+      fullName: "Chef Novo",
+      role: "CONSUMER",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    partner.collection("users").doc("partner_new").update({
+      role: "BUSINESS",
+      phone: "+244 923 777 888",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cannot escalate from BUSINESS to ADMIN
+  await assertFails(
+    partner.collection("users").doc("partner_new").update({
+      role: "ADMIN",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Newly onboarded partner can submit pending storefront (not self-approved)
+  const draftRest = {
+    numericId: 303,
+    ownerUid: "partner_new",
+    name: "Casa do Mar",
+    category: "Restaurantes",
+    open: true,
+    sponsored: false,
+    approved: false,
+    suspended: false,
+    capacity: 50,
+    storefrontTheme: "COASTAL",
+    brandColorHex: "#0284C7",
+    createdAt: now,
+    updatedAt: now,
+  };
+  await assertFails(
+    partner.collection("restaurants").doc("rest_303").set({
+      ...draftRest,
+      approved: true,
+    })
+  );
+  await assertSucceeds(partner.collection("restaurants").doc("rest_303").set(draftRest));
+
+  // Owner can read their pending storefront; stranger cannot
+  await assertSucceeds(partner.collection("restaurants").doc("rest_303").get());
+  await assertFails(stranger.collection("restaurants").doc("rest_303").get());
+});
 

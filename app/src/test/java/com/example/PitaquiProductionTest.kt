@@ -5,6 +5,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
 import com.example.data.repository.AppRole
+import com.example.data.model.CartItem
+import com.example.data.model.FoodOrder
+import com.example.data.model.FulfillmentType
+import com.example.data.model.OrderStatus
+import com.example.data.model.PaymentMethod
+import com.example.data.model.PaymentStatus
+import com.example.data.model.StorefrontTheme
+import com.example.data.model.computeOrderTotals
+import com.example.data.model.estimateEtaMinutes
 import com.example.location.calculateDistanceKm
 import com.example.util.CurrencyCode
 import com.example.util.formatCurrencyAmount
@@ -72,6 +81,65 @@ class PitaquiProductionTest {
         assertEquals("£750", formatCurrencyAmount(750, CurrencyCode.GBP))
         assertEquals(CurrencyCode.AOA, CurrencyCode.fromRaw("UNKNOWN"))
         assertEquals(CurrencyCode.USD, CurrencyCode.fromRaw("usd"))
+    }
+
+    @Test
+    fun `order totals, ETA, and live delivery progress compute accurately`() {
+        val dish = MenuItemEntity(
+            id = 1L,
+            restaurantId = 10L,
+            restaurantName = "Bistro",
+            category = "Main",
+            name = "Grilled Salmon",
+            description = "Fresh",
+            priceKz = 5000,
+            imageKey = "marisco"
+        )
+        val cart = listOf(CartItem(dish = dish, quantity = 2))
+        val deliveryTotals = computeOrderTotals(cart, FulfillmentType.DELIVERY, 1200)
+        assertEquals(2, deliveryTotals.itemCount)
+        assertEquals(10000, deliveryTotals.subtotalKz)
+        assertEquals(1200, deliveryTotals.deliveryFeeKz)
+        assertEquals(11200, deliveryTotals.totalKz)
+
+        val pickupTotals = computeOrderTotals(cart, FulfillmentType.PICKUP, 1200)
+        assertEquals(0, pickupTotals.deliveryFeeKz)
+        assertEquals(10000, pickupTotals.totalKz)
+
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.READY.nextAction(FulfillmentType.DELIVERY))
+        assertEquals(OrderStatus.DELIVERED, OrderStatus.READY.nextAction(FulfillmentType.PICKUP))
+        assertTrue(estimateEtaMinutes(4.2, 20) in 25..40)
+        assertEquals(StorefrontTheme.LUXURY_DARK, StorefrontTheme.fromRaw("luxury_dark"))
+        assertEquals(StorefrontTheme.CLASSIC, StorefrontTheme.fromRaw("INVALID_THEME"))
+        assertEquals(listOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CASH), PaymentMethod.parseCsv("MULTICAIXA_EXPRESS, CASH"))
+
+        val order = FoodOrder(
+            id = "o1",
+            userId = "u1",
+            orderCode = "ORD-1111",
+            restaurantId = 10L,
+            restaurantOwnerUid = "owner1",
+            restaurantName = "Bistro",
+            customerName = "Guest",
+            customerPhone = "+244900000000",
+            fulfillmentType = FulfillmentType.DELIVERY,
+            restaurantLat = -8.80,
+            restaurantLng = 13.20,
+            deliveryLat = -8.90,
+            deliveryLng = 13.20,
+            courierLat = -8.85,
+            courierLng = 13.20,
+            itemsSummary = "2x Grilled Salmon",
+            itemCount = 2,
+            subtotalKz = 10000,
+            deliveryFeeKz = 1200,
+            totalKz = 11200,
+            paymentMethod = PaymentMethod.MULTICAIXA_EXPRESS,
+            paymentStatus = PaymentStatus.PAID,
+            orderStatus = OrderStatus.OUT_FOR_DELIVERY
+        )
+        assertTrue("Expected courier halfway progress ~0.5, got ${order.deliveryProgress()}", order.deliveryProgress() in 0.45f..0.55f)
+        assertTrue((order.remainingDistanceKm() ?: 0.0) in 5.0..6.0)
     }
 
     @Test

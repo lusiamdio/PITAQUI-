@@ -23,37 +23,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,15 +51,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.LanguageSwitchPill
 import com.example.ui.components.PitaquiBrandLogo
-import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.tr
 import kotlinx.coroutines.delay
 
 @Composable
@@ -140,7 +124,7 @@ fun SplashScreen(
             )
             AnimatedVisibility(visible = showSlogan, enter = fadeIn()) {
                 Text(
-                    text = "Sua fome, nosso guia.",
+                    text = tr("Your hunger, our guide.", "Sua fome, nosso guia.", "Votre faim, notre guide."),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center
@@ -148,7 +132,7 @@ fun SplashScreen(
             }
         }
         Text(
-            text = "Luanda • Angola",
+            text = "EN • PT • FR",
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.65f),
             modifier = Modifier
@@ -168,31 +152,76 @@ private data class OnboardingSlide(
 
 @Composable
 fun OnboardingScreen(
+    onSelectLanguage: (AppLanguage) -> Unit,
     onStartAuth: () -> Unit,
     onCreateAccount: () -> Unit,
+    onRestaurantPartner: () -> Unit,
     onExploreAsGuest: () -> Unit
 ) {
-    val slides = remember {
-        listOf(
-            OnboardingSlide(
-                title = "Descubra onde comer.",
-                body = "Explore os melhores restaurantes de Luanda por bairro, especialidade, orçamento e avaliações verificadas.",
-                imageRes = R.drawable.img_hero_luanda_dining,
-                badge = "Luanda • FoodTech"
-            ),
-            OnboardingSlide(
-                title = "Compare pratos e preços.",
-                body = "Consulte o Prato do Dia em tempo real, disponibilidade real e preços claros em Kwanzas (Kz).",
-                imageRes = R.drawable.img_dish_mufete,
-                badge = "Prato do Dia"
-            ),
-            OnboardingSlide(
-                title = "Reserve a sua mesa sem complicações.",
-                body = "Escolha data, hora e número de pessoas e acompanhe a confirmação directa do restaurante.",
-                imageRes = R.drawable.img_dish_marisco,
-                badge = "Reservas Inteligentes"
+    val lang = LocalAppLanguage.current
+    val slides = remember(lang) {
+        when (lang) {
+            AppLanguage.ENGLISH -> listOf(
+                OnboardingSlide(
+                    title = "Discover where to eat.",
+                    body = "Explore partner restaurants by neighborhood, cuisine, and verified reviews.",
+                    imageRes = R.drawable.img_hero_luanda_dining,
+                    badge = "Global FoodTech"
+                ),
+                OnboardingSlide(
+                    title = "Compare dishes and prices.",
+                    body = "Check live daily specials, real availability, and prices in your preferred currency.",
+                    imageRes = R.drawable.img_dish_mufete,
+                    badge = "Daily Dish"
+                ),
+                OnboardingSlide(
+                    title = "Book tables & order live.",
+                    body = "Reserve a table or place food orders with real-time delivery tracking.",
+                    imageRes = R.drawable.img_dish_marisco,
+                    badge = "Live Bookings & Delivery"
+                )
             )
-        )
+            AppLanguage.PORTUGUESE -> listOf(
+                OnboardingSlide(
+                    title = "Descubra onde comer.",
+                    body = "Explore restaurantes parceiros por bairro, especialidade e avaliações verificadas.",
+                    imageRes = R.drawable.img_hero_luanda_dining,
+                    badge = "FoodTech Global"
+                ),
+                OnboardingSlide(
+                    title = "Compare pratos e preços.",
+                    body = "Consulte o Prato do Dia em tempo real e compare preços na sua moeda preferida.",
+                    imageRes = R.drawable.img_dish_mufete,
+                    badge = "Prato do Dia"
+                ),
+                OnboardingSlide(
+                    title = "Reserve mesas e peça ao vivo.",
+                    body = "Reserve uma mesa ou faça pedidos com acompanhamento de entrega em tempo real.",
+                    imageRes = R.drawable.img_dish_marisco,
+                    badge = "Reservas & Entregas"
+                )
+            )
+            AppLanguage.FRENCH -> listOf(
+                OnboardingSlide(
+                    title = "Découvrez où manger.",
+                    body = "Explorez les restaurants partenaires par quartier, cuisine et avis vérifiés.",
+                    imageRes = R.drawable.img_hero_luanda_dining,
+                    badge = "FoodTech Mondiale"
+                ),
+                OnboardingSlide(
+                    title = "Comparez les plats et les prix.",
+                    body = "Consultez les plats du jour en direct et les prix dans votre devise préférée.",
+                    imageRes = R.drawable.img_dish_mufete,
+                    badge = "Plat du Jour"
+                ),
+                OnboardingSlide(
+                    title = "Réservez et commandez en direct.",
+                    body = "Réservez une table ou commandez avec suivi de livraison en temps réel.",
+                    imageRes = R.drawable.img_dish_marisco,
+                    badge = "Réservations & Livraison"
+                )
+            )
+        }
     }
     val pagerState = rememberPagerState(pageCount = { slides.size })
 
@@ -215,7 +244,7 @@ fun OnboardingScreen(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.50f),
                                     Color.Black.copy(alpha = 0.15f),
                                     Color.Black.copy(alpha = 0.88f),
                                     Color(0xFF171717)
@@ -227,7 +256,7 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(horizontal = 24.dp)
-                        .padding(bottom = 260.dp),
+                        .padding(bottom = 278.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
@@ -257,18 +286,24 @@ fun OnboardingScreen(
             }
         }
 
-        // Top logo bar
+        // Top logo bar + Language Switcher (EN | PT | FR)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             PitaquiBrandLogo(darkText = false, compact = true)
-            TextButton(onClick = onExploreAsGuest, modifier = Modifier.testTag("onboarding_skip")) {
-                Text("Saltar", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                LanguageSwitchPill(onSelectLanguage = onSelectLanguage, darkSurface = true)
+                TextButton(onClick = onExploreAsGuest, modifier = Modifier.testTag("onboarding_skip")) {
+                    Text(tr("Skip", "Saltar", "Passer"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -307,7 +342,11 @@ fun OnboardingScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("Começar / Criar conta", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    tr("Get Started / Create Account", "Começar / Criar conta", "Commencer / Créer un compte"),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -322,7 +361,7 @@ fun OnboardingScreen(
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
                 ) {
-                    Text("Entrar", color = Color.White)
+                    Text(tr("Sign In", "Entrar", "Connexion"), color = Color.White, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onExploreAsGuest,
@@ -333,135 +372,24 @@ fun OnboardingScreen(
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
                 ) {
-                    Text("Explorar visitante", color = Color.White, maxLines = 1)
+                    Text(tr("Explore as guest", "Explorar visitante", "Explorer en invité"), color = Color.White, maxLines = 1)
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun AuthScreen(
-    onBack: () -> Unit,
-    onGoogleSignInSuccess: () -> Unit,
-    onGuestContinue: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val credentialManager = remember(context) { androidx.credentials.CredentialManager.create(context) }
-    val extra = LocalPitaquiColors.current
-
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("auth_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-            }
-            Spacer(Modifier.width(4.dp))
-            PitaquiBrandLogo(compact = true)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Entrar na PITAQUI",
-                style = MaterialTheme.typography.headlineLarge
-            )
-            Text(
-                text = "Autentique-se com a sua conta Google para sincronizar reservas, favoritos e avaliações na nuvem com segurança RBAC.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = extra.mutedText
-            )
-        }
-
-        if (errorMsg != null) {
-            Surface(
-                color = extra.dangerSoft,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            TextButton(
+                onClick = onRestaurantPartner,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("onboarding_partner_btn")
             ) {
                 Text(
-                    text = errorMsg!!,
-                    color = extra.danger,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        Button(
-            onClick = {
-                isLoading = true
-                errorMsg = null
-                com.example.firebase.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = scope,
-                    onAuthSuccess = {
-                        isLoading = false
-                        onGoogleSignInSuccess()
-                    },
-                    onAuthError = { msg ->
-                        isLoading = false
-                        errorMsg = msg
-                    },
-                    onAuthCancelled = {
-                        isLoading = false
-                    }
-                )
-            },
-            enabled = !isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .testTag("google_sign_in_btn"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-        ) {
-            if (isLoading) {
-                androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = Color.White,
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text("Entrar com Google", color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-
-        OutlinedButton(
-            onClick = onGuestContinue,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .testTag("auth_guest_btn"),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Continuar como visitante")
-        }
-
-        Surface(
-            color = extra.infoSoft,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Segurança & Permissões (RBAC)", style = MaterialTheme.typography.titleSmall, color = extra.info)
-                Text(
-                    "As permissões Business, Corporate e Super Admin são validadas pelo servidor (Firestore). " +
-                        "O início de sessão por SMS OTP (+244) requer integração com fornecedor SMS autorizado no servidor.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extra.info
+                    text = tr(
+                        "Restaurant Partner? Launch your storefront →",
+                        "Parceiro Restaurante? Lance a sua loja →",
+                        "Partenaire Restaurant ? Lancez votre vitrine →"
+                    ),
+                    color = Color(0xFFFCD34D),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

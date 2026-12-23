@@ -95,7 +95,26 @@ import com.example.ui.components.RestaurantCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.resolveFoodDrawable
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 import kotlinx.coroutines.launch
+
+@Composable
+fun localizeCategory(cat: String): String = when (cat) {
+    "Todos" -> tr("All", "Todos", "Tous")
+    "Comida Tradicional" -> tr("Traditional", "Comida Tradicional", "Cuisine traditionnelle")
+    "Churrascarias" -> tr("Grill & BBQ", "Churrascarias", "Grillades & BBQ")
+    "Fast Food" -> tr("Fast Food", "Fast Food", "Restauration rapide")
+    "Pizzarias" -> tr("Pizza", "Pizzarias", "Pizzerias")
+    "Hambúrgueres" -> tr("Burgers", "Hambúrgueres", "Burgers")
+    "Peixe e Marisco" -> tr("Seafood", "Peixe e Marisco", "Poissons & Fruits de mer")
+    "Cafetarias" -> tr("Cafés", "Cafetarias", "Cafés")
+    "Pastelarias" -> tr("Bakery", "Pastelarias", "Pâtisseries")
+    "Internacional" -> tr("International", "Internacional", "Internationale")
+    "Buffet" -> "Buffet"
+    "Catering" -> tr("Catering", "Catering", "Traiteur")
+    "Saudável" -> tr("Healthy", "Saudável", "Équilibré")
+    else -> cat
+}
 
 private fun categoryIcon(cat: String): ImageVector = when (cat) {
     "Comida Tradicional" -> Icons.Filled.Restaurant
@@ -141,6 +160,17 @@ fun HomeScreen(
     var isFetchingGps by remember { mutableStateOf(false) }
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
 
+    val gpsUnavailableMsg = tr(
+        "Unable to fetch GPS coordinates. Select your neighborhood manually below.",
+        "Não foi possível obter as coordenadas GPS. Seleccione manualmente o bairro abaixo.",
+        "Impossible d'obtenir les coordonnées GPS. Choisissez votre quartier manuellement ci-dessous."
+    )
+    val gpsDeniedMsg = tr(
+        "Location permission denied. You can choose your neighborhood manually.",
+        "Permissão de localização recusada. Pode escolher manualmente o bairro.",
+        "Autorisation de localisation refusée. Vous pouvez choisir votre quartier manuellement."
+    )
+
     val requestGps = {
         isFetchingGps = true
         gpsStatusMessage = null
@@ -151,7 +181,7 @@ fun HomeScreen(
                 onGpsLocationFound(coords)
                 showLocationSheet = false
             } else {
-                gpsStatusMessage = "Não foi possível obter as coordenadas GPS. Seleccione manualmente o bairro abaixo."
+                gpsStatusMessage = gpsUnavailableMsg
             }
         }
     }
@@ -164,7 +194,7 @@ fun HomeScreen(
         if (granted) {
             requestGps()
         } else {
-            gpsStatusMessage = "Permissão de localização recusada. Pode escolher manualmente o bairro."
+            gpsStatusMessage = gpsDeniedMsg
         }
     }
 
@@ -211,7 +241,7 @@ fun HomeScreen(
                     ) {
                         Icon(
                             Icons.Filled.LocationOn,
-                            contentDescription = "Localização actual",
+                            contentDescription = tr("Current location", "Localização actual", "Position actuelle"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
@@ -242,7 +272,10 @@ fun HomeScreen(
                                 }
                             }
                         ) {
-                            Icon(Icons.Filled.Notifications, contentDescription = "Notificações")
+                            Icon(
+                                Icons.Filled.Notifications,
+                                contentDescription = tr("Notifications", "Notificações", "Notifications")
+                            )
                         }
                     }
                     Surface(
@@ -253,7 +286,7 @@ fun HomeScreen(
                         IconButton(onClick = onOpenProfile) {
                             Icon(
                                 Icons.Outlined.Person,
-                                contentDescription = "Perfil",
+                                contentDescription = tr("Profile", "Perfil", "Profil"),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -287,11 +320,11 @@ fun HomeScreen(
                     ) {
                         Icon(
                             Icons.Filled.Search,
-                            contentDescription = "Pesquisar",
+                            contentDescription = tr("Search", "Pesquisar", "Rechercher"),
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Que prato procura hoje?",
+                            text = tr("What are you craving today?", "Que prato procura hoje?", "De quoi avez-vous envie aujourd'hui ?"),
                             style = MaterialTheme.typography.bodyLarge,
                             color = extra.mutedText
                         )
@@ -313,7 +346,7 @@ fun HomeScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.img_hero_luanda_dining),
-                    contentDescription = "Gastronomia em Luanda",
+                    contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -341,19 +374,31 @@ fun HomeScreen(
                         shape = RoundedCornerShape(99.dp)
                     ) {
                         Text(
-                            text = "Luanda • Sua fome, nosso guia",
+                            text = tr(
+                                "${profile.preferredLocation} • Your hunger, our guide",
+                                "${profile.preferredLocation} • Sua fome, nosso guia",
+                                "${profile.preferredLocation} • Votre faim, notre guide"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                     Text(
-                        text = "Está com fome?\nDescubra onde comer.",
+                        text = tr(
+                            "Hungry?\nDiscover where to eat.",
+                            "Está com fome?\nDescubra onde comer.",
+                            "Faim ?\nDécouvrez où manger."
+                        ),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
                     )
                     Text(
-                        text = "${approvedRestaurants.size} restaurantes • ${dailyDishes.size} pratos do dia hoje",
+                        text = tr(
+                            "${approvedRestaurants.size} restaurants • ${dailyDishes.size} daily specials today",
+                            "${approvedRestaurants.size} restaurantes • ${dailyDishes.size} pratos do dia hoje",
+                            "${approvedRestaurants.size} restaurants • ${dailyDishes.size} plats du jour"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.85f)
                     )
@@ -399,7 +444,11 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSecondary
                         )
                         Text(
-                            text = "\"Quero almoçar em Luanda por menos de 5.000 Kz\"",
+                            text = tr(
+                                "\"Find me lunch nearby within my budget\"",
+                                "\"Quero almoçar perto dentro do meu orçamento\"",
+                                "\"Je cherche un déjeuner près d'ici dans mon budget\""
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f),
                             maxLines = 1,
@@ -411,7 +460,7 @@ fun HomeScreen(
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = "Perguntar",
+                            text = tr("Ask", "Perguntar", "Demander"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
@@ -426,8 +475,8 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Categorias",
-                    actionLabel = "Ver todas",
+                    title = tr("Categories", "Categorias", "Catégories"),
+                    actionLabel = tr("See all", "Ver todas", "Tout voir"),
                     onActionClick = onOpenDiscover,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -456,7 +505,7 @@ fun HomeScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = category,
+                                    text = localizeCategory(category),
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1
                                 )
@@ -471,8 +520,8 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Prato do Dia",
-                    actionLabel = if (dailyDishes.isNotEmpty()) "Comparar" else null,
+                    title = tr("Daily Dish", "Prato do Dia", "Plat du jour"),
+                    actionLabel = if (dailyDishes.isNotEmpty()) tr("Compare", "Comparar", "Comparer") else null,
                     onActionClick = onOpenDailyDishes,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -489,9 +538,16 @@ fun HomeScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Sem pratos do dia publicados", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Os pratos publicados pelos restaurantes parceiros aparecerão aqui em tempo real.",
+                                tr("No daily dishes published yet", "Sem pratos do dia publicados", "Aucun plat du jour publié"),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                tr(
+                                    "Daily specials published by partner restaurants will appear here in real time.",
+                                    "Os pratos publicados pelos restaurantes parceiros aparecerão aqui em tempo real.",
+                                    "Les plats publiés par nos restaurants partenaires apparaîtront ici en temps réel."
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extra.mutedText
                             )
@@ -518,7 +574,7 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Promoções",
+                        title = tr("Promotions", "Promoções", "Promotions"),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     LazyRow(
@@ -577,8 +633,8 @@ fun HomeScreen(
         // Restaurantes Próximos
         item {
             SectionHeader(
-                title = "Restaurantes Próximos",
-                actionLabel = if (nearby.isNotEmpty()) "Ver mapa" else null,
+                title = tr("Nearby Restaurants", "Restaurantes Próximos", "Restaurants à proximité"),
+                actionLabel = if (nearby.isNotEmpty()) tr("View map", "Ver mapa", "Voir la carte") else null,
                 onActionClick = onOpenDiscover,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -598,9 +654,16 @@ fun HomeScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Nenhum restaurante disponível ainda", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Assim que restaurantes parceiros forem aprovados na sua região, aparecerão aqui com menus, preços e reservas.",
+                            tr("No restaurants available yet", "Nenhum restaurante disponível ainda", "Aucun restaurant disponible pour le moment"),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            tr(
+                                "As soon as partner restaurants are approved in your region, they will appear here with menus, prices, and bookings.",
+                                "Assim que restaurantes parceiros forem aprovados na sua região, aparecerão aqui com menus, preços e reservas.",
+                                "Dès que des restaurants partenaires seront approuvés dans votre région, ils apparaîtront ici avec leurs menus, prix et réservations."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = extra.mutedText
                         )
@@ -624,7 +687,7 @@ fun HomeScreen(
         if (popular.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Mais Populares",
+                    title = tr("Most Popular", "Mais Populares", "Les plus populaires"),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -658,7 +721,7 @@ fun HomeScreen(
                                             modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
                                         ) {
                                             Text(
-                                                "Patrocinado",
+                                                tr("Sponsored", "Patrocinado", "Sponsorisé"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -687,9 +750,16 @@ fun HomeScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Escolher localização em Luanda", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "A geolocalização GPS é opcional. Use o GPS para calcular distâncias reais ou seleccione manualmente o bairro.",
+                    tr("Choose your location", "Escolher localização", "Choisir votre position"),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    tr(
+                        "GPS location is optional. Use GPS for real distances or select your city/neighborhood manually.",
+                        "A geolocalização GPS é opcional. Use o GPS para calcular distâncias reais ou seleccione manualmente o bairro.",
+                        "La géolocalisation GPS est facultative. Utilisez le GPS pour les distances réelles ou sélectionnez votre quartier."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = extra.mutedText
                 )
@@ -722,14 +792,15 @@ fun HomeScreen(
                     } else {
                         Icon(
                             Icons.Filled.MyLocation,
-                            contentDescription = "Usar GPS",
+                            contentDescription = tr("Use GPS", "Usar GPS", "Utiliser le GPS"),
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (isFetchingGps) "A obter localização..." else "Usar minha localização GPS",
+                        if (isFetchingGps) tr("Getting location...", "A obter localização...", "Localisation en cours...")
+                        else tr("Use my GPS location", "Usar minha localização GPS", "Utiliser ma position GPS"),
                         color = Color.White
                     )
                 }
@@ -749,7 +820,7 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = customCity,
                         onValueChange = { customCity = it },
-                        label = { Text("Outra cidade / bairro") },
+                        label = { Text(tr("Another city / district", "Outra cidade / bairro", "Autre ville / quartier")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -763,7 +834,7 @@ fun HomeScreen(
                         enabled = customCity.isNotBlank(),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Definir", color = Color.White)
+                        Text(tr("Set", "Definir", "Définir"), color = Color.White)
                     }
                 }
                 Spacer(Modifier.height(4.dp))

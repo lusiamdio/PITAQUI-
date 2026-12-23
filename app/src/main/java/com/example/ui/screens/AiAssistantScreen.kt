@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AiMessage
 import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun AiAssistantScreen(
@@ -64,11 +65,31 @@ fun AiAssistantScreen(
     var input by remember { mutableStateOf("") }
 
     val quickPrompts = listOf(
-        "Quero almoçar em Luanda por menos de 5.000 Kz.",
-        "Quais restaurantes têm peixe grelhado?",
-        "Onde posso encontrar comida tradicional angolana?",
-        "Preciso de uma mesa para 4 pessoas hoje.",
-        "Quais são as promoções de hoje?"
+        tr(
+            "I want lunch in Luanda for under 5,000 Kz.",
+            "Quero almoçar em Luanda por menos de 5.000 Kz.",
+            "Je veux déjeuner à Luanda pour moins de 5 000 Kz."
+        ),
+        tr(
+            "Which restaurants serve grilled fish?",
+            "Quais restaurantes têm peixe grelhado?",
+            "Quels restaurants servent du poisson grillé ?"
+        ),
+        tr(
+            "Where can I find traditional Angolan food?",
+            "Onde posso encontrar comida tradicional angolana?",
+            "Où trouver de la cuisine traditionnelle angolaise ?"
+        ),
+        tr(
+            "I need a table for 4 people today.",
+            "Preciso de uma mesa para 4 pessoas hoje.",
+            "J'ai besoin d'une table pour 4 personnes aujourd'hui."
+        ),
+        tr(
+            "What are today's promotions?",
+            "Quais são as promoções de hoje?",
+            "Quelles sont les promotions du jour ?"
+        )
     )
 
     Column(
@@ -87,7 +108,7 @@ fun AiAssistantScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("ai_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
             }
             Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape, modifier = Modifier.size(38.dp)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -96,7 +117,15 @@ fun AiAssistantScreen(
             }
             Column {
                 Text("PITAQUI AI", style = MaterialTheme.typography.titleMedium)
-                Text("Powered by Gemini • Baseado no catálogo real", style = MaterialTheme.typography.labelSmall, color = extra.success)
+                Text(
+                    tr(
+                        "Powered by Gemini • Grounded in live catalog",
+                        "Powered by Gemini • Baseado no catálogo real",
+                        "Propulsé par Gemini • Basé sur le catalogue en direct"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extra.success
+                )
             }
         }
 
@@ -224,7 +253,11 @@ fun AiAssistantScreen(
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("A consultar o catálogo...", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                        Text(
+                            tr("Checking live catalog...", "A consultar o catálogo...", "Consultation du catalogue..."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
                     }
                 }
             }
@@ -243,7 +276,7 @@ fun AiAssistantScreen(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("Pergunte onde comer em Luanda...") },
+                    placeholder = { Text(tr("Ask where to eat in Luanda...", "Pergunte onde comer em Luanda...", "Demandez où manger à Luanda...")) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).testTag("ai_prompt_input")
@@ -258,7 +291,7 @@ fun AiAssistantScreen(
                         },
                         modifier = Modifier.testTag("ai_send_btn")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar pergunta", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Send prompt", "Enviar pergunta", "Envoyer la question"), tint = Color.White)
                     }
                 }
             }

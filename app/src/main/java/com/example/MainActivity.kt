@@ -60,15 +60,21 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocsScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.OrderTrackingScreen
+import com.example.data.repository.AppRole
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReservationsScreen
 import com.example.ui.screens.RestaurantDetailScreen
+import com.example.ui.screens.RestaurantOnboardingScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.ui.theme.PitaquiTheme
 import com.example.ui.viewmodel.PitaquiViewModel
+import com.example.util.AppLanguage
 import com.example.util.CurrencyCode
 import com.example.util.LocalAppCurrency
+import com.example.util.LocalAppLanguage
+import com.example.util.withAppLanguage
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -94,6 +100,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
     val currentRole by viewModel.currentRole.collectAsStateWithLifecycle()
     val isCloudSignedIn by viewModel.isCloudSignedIn.collectAsStateWithLifecycle()
+    val currentCloudUid by viewModel.currentCloudUid.collectAsStateWithLifecycle()
     val restaurants by viewModel.restaurants.collectAsStateWithLifecycle()
     val menuItems by viewModel.menuItems.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
@@ -114,6 +121,11 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val activeAdminRole by viewModel.activeAdminRole.collectAsStateWithLifecycle()
     val cloudUsers by viewModel.cloudUsers.collectAsStateWithLifecycle()
+    val customerOrders by viewModel.customerOrders.collectAsStateWithLifecycle()
+    val restaurantOrders by viewModel.restaurantOrders.collectAsStateWithLifecycle()
+    val incomingReservations by viewModel.incomingReservations.collectAsStateWithLifecycle()
+    val cartRestaurantId by viewModel.cartRestaurantId.collectAsStateWithLifecycle()
+    val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener {
@@ -131,6 +143,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     }
 
     var authRegisterMode by remember { mutableStateOf(false) }
+    var authPartnerMode by remember { mutableStateOf(false) }
     var autoOpenReserveSheet by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
@@ -147,9 +160,18 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     }
 
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
+    val activeLanguage = remember(profile.language) {
+        if (profile.language.isBlank()) AppLanguage.systemDefault() else AppLanguage.fromRaw(profile.language)
+    }
+    val localizedContext = remember(context, activeLanguage) {
+        context.withAppLanguage(activeLanguage)
+    }
 
     PitaquiTheme(darkTheme = profile.darkMode) {
-        CompositionLocalProvider(LocalAppCurrency provides CurrencyCode.fromRaw(profile.currency)) {
+        CompositionLocalProvider(
+            LocalAppCurrency provides CurrencyCode.fromRaw(profile.currency),
+            LocalAppLanguage provides activeLanguage
+        ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -162,7 +184,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                     ) {
                         pitaquiBottomDestinations.forEach { dest ->
                             val selected = currentRoute == dest.route
-                            val navLabel = stringResource(dest.labelRes)
+                            val navLabel = localizedContext.getString(dest.labelRes)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
@@ -222,12 +244,20 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
 
                     composable(PitaquiRoutes.ONBOARDING) {
                         OnboardingScreen(
+                            onSelectLanguage = { viewModel.setLanguage(it) },
                             onStartAuth = {
                                 authRegisterMode = false
+                                authPartnerMode = false
                                 navController.navigate(PitaquiRoutes.AUTH)
                             },
                             onCreateAccount = {
                                 authRegisterMode = true
+                                authPartnerMode = false
+                                navController.navigate(PitaquiRoutes.AUTH)
+                            },
+                            onRestaurantPartner = {
+                                authRegisterMode = true
+                                authPartnerMode = true
                                 navController.navigate(PitaquiRoutes.AUTH)
                             },
                             onExploreAsGuest = {
@@ -241,17 +271,61 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
 
                     composable(PitaquiRoutes.AUTH) {
                         AuthScreen(
+                            initialRegisterMode = authRegisterMode,
+                            initialPartnerMode = authPartnerMode,
+                            isAlreadySignedIn = isCloudSignedIn,
+                            currentDisplayName = profile.fullName.takeIf { !profile.isGuest }.orEmpty(),
+                            onSelectLanguage = { viewModel.setLanguage(it) },
                             onBack = { navController.popBackStack() },
-                            onGoogleSignInSuccess = {
-                                viewModel.onGoogleAuthComplete()
-                                navController.navigate(PitaquiRoutes.HOME) {
-                                    popUpTo(0) { inclusive = true }
+                            onOpenLegal = { navController.navigate(PitaquiRoutes.LEGAL_DOCS) },
+                            onAuthCompleted = { submission ->
+                                viewModel.onGoogleAuthComplete(
+                                    fullName = submission.fullName,
+                                    phone = submission.phone,
+                                    location = submission.location,
+                                    asPartner = submission.asPartner,
+                                    acceptConsent = submission.consentAccepted
+                                ) { role, hasVenue ->
+                                    val target = when {
+                                        submission.asPartner && !hasVenue -> PitaquiRoutes.RESTAURANT_ONBOARDING
+                                        submission.asPartner && (role == AppRole.BUSINESS || role == AppRole.ADMIN) -> PitaquiRoutes.BUSINESS_PORTAL
+                                        else -> PitaquiRoutes.HOME
+                                    }
+                                    navController.navigate(target) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
                                 }
+                            },
+                            onContinueAlreadySignedInAsPartner = {
+                                navController.navigate(PitaquiRoutes.RESTAURANT_ONBOARDING)
                             },
                             onGuestContinue = {
                                 viewModel.completeOnboardingAsGuest()
                                 navController.navigate(PitaquiRoutes.HOME) {
                                     popUpTo(0) { inclusive = true }
+                                }
+                            }
+                        )
+                    }
+
+                    composable(PitaquiRoutes.RESTAURANT_ONBOARDING) {
+                        RestaurantOnboardingScreen(
+                            profile = profile,
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navController.navigate(PitaquiRoutes.HOME) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                }
+                            },
+                            onLaunchStorefront = { draft, done ->
+                                viewModel.completeRestaurantOnboarding(draft) { result ->
+                                    done(result)
+                                    if (result.isSuccess) {
+                                        navController.navigate(PitaquiRoutes.BUSINESS_PORTAL) {
+                                            popUpTo(PitaquiRoutes.RESTAURANT_ONBOARDING) { inclusive = true }
+                                        }
+                                    }
                                 }
                             }
                         )
@@ -328,6 +402,10 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                     composable(PitaquiRoutes.RESERVATIONS) {
                         ReservationsScreen(
                             reservations = reservations,
+                            orders = customerOrders,
+                            onTrackOrder = { orderId ->
+                                navController.navigate(PitaquiRoutes.orderTracking(orderId))
+                            },
                             onAcceptProposedTime = { res ->
                                 viewModel.updateReservationStatus(res, ReservationStatus.CONFIRMED)
                             },
@@ -348,11 +426,17 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             reviewsCount = reviews.size,
                             onOpenAuth = {
                                 authRegisterMode = false
+                                authPartnerMode = false
                                 navController.navigate(PitaquiRoutes.AUTH)
                             },
                             onSignOut = {
                                 signOutFirebase(credentialManager, scope) {
                                     viewModel.onSignedOut()
+                                    authRegisterMode = false
+                                    authPartnerMode = false
+                                    navController.navigate(PitaquiRoutes.AUTH) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
                                 }
                             },
                             onUpdateProfile = { name, email, phone, loc, prefs ->
@@ -361,6 +445,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             onToggleNotificationPrefs = { r, d, p -> viewModel.setNotificationPrefs(r, d, p) },
                             onToggleDarkMode = { viewModel.setDarkMode(it) },
                             onSelectCurrency = { viewModel.setCurrency(it) },
+                            onSelectLanguage = { viewModel.setLanguage(it) },
                             onDeleteAccount = {
                                 signOutFirebase(credentialManager, scope) {
                                     viewModel.deleteAccount {
@@ -376,6 +461,15 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             },
                             onOpenBusinessPortal = {
                                 if (viewModel.canAccessBusinessPortal()) navController.navigate(PitaquiRoutes.BUSINESS_PORTAL)
+                            },
+                            onOpenRestaurantOnboarding = {
+                                if (isCloudSignedIn) {
+                                    navController.navigate(PitaquiRoutes.RESTAURANT_ONBOARDING)
+                                } else {
+                                    authRegisterMode = true
+                                    authPartnerMode = true
+                                    navController.navigate(PitaquiRoutes.AUTH)
+                                }
                             },
                             onOpenCorporatePortal = {
                                 if (viewModel.canAccessCorporatePortal()) navController.navigate(PitaquiRoutes.CORPORATE_PORTAL)
@@ -402,10 +496,31 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 reviews = reviews,
                                 isFavorite = rest.id in favoriteIds,
                                 profile = profile,
+                                cartItems = cartItems,
+                                cartBelongsToThisRestaurant = cartRestaurantId == rest.id,
                                 autoOpenReserveSheet = autoOpenReserveSheet,
                                 onBack = { navController.popBackStack() },
                                 onRecordedView = { viewModel.recordRestaurantView(rest.id) },
                                 onToggleFavorite = { viewModel.toggleFavorite(rest.id) },
+                                onAddToCart = { dish -> viewModel.addToCart(rest.id, dish) },
+                                onRemoveFromCart = { dishId -> viewModel.removeFromCart(dishId) },
+                                onPlaceOrder = { name, phone, fulfillment, address, coords, method, ref, notes ->
+                                    viewModel.placeOrder(
+                                        restaurant = rest,
+                                        customerName = name,
+                                        customerPhone = phone,
+                                        fulfillmentType = fulfillment,
+                                        deliveryAddress = address,
+                                        deliveryCoords = coords,
+                                        paymentMethod = method,
+                                        paymentReference = ref,
+                                        notes = notes
+                                    ) { result ->
+                                        result.onSuccess { order ->
+                                            navController.navigate(PitaquiRoutes.orderTracking(order.id))
+                                        }
+                                    }
+                                },
                                 onCreateReservation = { name, phone, date, time, people, notes, done ->
                                     viewModel.createReservation(rest, name, phone, date, time, people, notes, done)
                                 },
@@ -446,10 +561,35 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 restaurants = restaurants,
                                 menuItems = menuItems,
                                 reservations = reservations,
+                                incomingReservations = incomingReservations,
+                                restaurantOrders = restaurantOrders,
                                 promotions = promotions,
+                                currentCloudUid = currentCloudUid,
                                 selectedDishPhotoUri = selectedDishPhotoUri,
                                 onDishPhotoSelected = { viewModel.setSelectedDishPhoto(it) },
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    if (!navController.popBackStack()) {
+                                        navController.navigate(PitaquiRoutes.HOME) {
+                                            popUpTo(0) { inclusive = true }
+                                        }
+                                    }
+                                },
+                                onPreviewStorefront = { id ->
+                                    autoOpenReserveSheet = false
+                                    navController.navigate(PitaquiRoutes.restaurantDetail(id))
+                                },
+                                onStartOnboarding = {
+                                    navController.navigate(PitaquiRoutes.RESTAURANT_ONBOARDING)
+                                },
+                                onSaveStorefront = { viewModel.updateStorefront(it) },
+                                onAdvanceOrderStatus = { order, st -> viewModel.advanceOrderStatus(order, st) },
+                                onConfirmOrderPayment = { order, st -> viewModel.confirmOrderPayment(order, st) },
+                                onDispatchCourier = { order, cName, cPhone, eta, coords, markOut ->
+                                    viewModel.updateCourierDispatch(order, cName, cPhone, eta, coords, markOut)
+                                },
+                                onUpdateCloudReservationStatus = { id, code, st, prop ->
+                                    viewModel.updateCloudReservationStatus(id, code, st, prop)
+                                },
                                 onAddMenuItem = { viewModel.addMenuItem(it) },
                                 onUpdateMenuItem = { viewModel.updateMenuItem(it) },
                                 onDeleteMenuItem = { viewModel.deleteMenuItem(it) },
@@ -504,6 +644,22 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             isCloudSignedIn = isCloudSignedIn,
                             onAcceptConsent = { viewModel.acceptConsent() },
                             onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = PitaquiRoutes.ORDER_TRACKING,
+                        arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+                    ) { entry ->
+                        val orderId = entry.arguments?.getString("orderId").orEmpty()
+                        val liveOrder by remember(orderId) {
+                            viewModel.observeOrderLive(orderId)
+                        }.collectAsStateWithLifecycle(initialValue = customerOrders.find { it.id == orderId })
+                        OrderTrackingScreen(
+                            order = liveOrder,
+                            onBack = { navController.popBackStack() },
+                            onSubmitPaymentReference = { id, ref -> viewModel.submitPaymentReference(id, ref) },
+                            onCancelOrder = { id -> viewModel.cancelOrder(id) }
                         )
                     }
                 }

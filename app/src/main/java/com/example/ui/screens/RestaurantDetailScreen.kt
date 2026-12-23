@@ -69,16 +69,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.ShoppingBag
+import com.example.data.model.CartItem
+import com.example.data.model.FulfillmentType
 import com.example.data.model.MenuItemEntity
+import com.example.data.model.PaymentMethod
 import com.example.data.model.PromotionEntity
 import com.example.data.model.ReservationEntity
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
 import com.example.data.model.UserProfile
+import com.example.data.model.parseHexColor
+import com.example.location.DeviceCoordinates
 import com.example.ui.components.AvailabilityBadge
+import com.example.ui.components.OrderCheckoutSheet
+import com.example.ui.components.StorefrontHeroBanner
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,10 +98,24 @@ fun RestaurantDetailScreen(
     reviews: List<ReviewEntity>,
     isFavorite: Boolean,
     profile: UserProfile,
+    cartItems: Map<Long, CartItem>,
+    cartBelongsToThisRestaurant: Boolean,
     autoOpenReserveSheet: Boolean = false,
     onBack: () -> Unit,
     onRecordedView: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onAddToCart: (MenuItemEntity) -> Unit,
+    onRemoveFromCart: (Long) -> Unit,
+    onPlaceOrder: (
+        customerName: String,
+        customerPhone: String,
+        fulfillmentType: FulfillmentType,
+        deliveryAddress: String,
+        deliveryCoords: DeviceCoordinates?,
+        paymentMethod: PaymentMethod,
+        paymentReference: String,
+        notes: String
+    ) -> Unit,
     onCreateReservation: (
         guestName: String,
         guestPhone: String,
@@ -105,9 +128,19 @@ fun RestaurantDetailScreen(
     onSubmitReview: (food: Int, service: Int, ambiance: Int, value: Int, comment: String) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    val storefrontAccent = remember(restaurant.brandColorHex) {
+        parseHexColor(restaurant.brandColorHex, Color(0xFFFF6B2C))
+    }
     var showReserveSheet by remember { mutableStateOf(autoOpenReserveSheet) }
+    var showCheckoutSheet by remember { mutableStateOf(false) }
     var showReviewSheet by remember { mutableStateOf(false) }
     var selectedMenuCat by remember { mutableStateOf("Todos") }
+
+    val activeCartList = remember(cartItems, cartBelongsToThisRestaurant) {
+        if (cartBelongsToThisRestaurant) cartItems.values.toList() else emptyList()
+    }
+    val cartCount = remember(activeCartList) { activeCartList.sumOf { it.quantity } }
+    val cartSubtotal = remember(activeCartList) { activeCartList.sumOf { it.dish.priceKz * it.quantity } }
 
     LaunchedEffect(restaurant.id) {
         onRecordedView()
@@ -126,76 +159,14 @@ fun RestaurantDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
-            // Hero Image Header
+            // Premium Branded Storefront Hero Header
             item {
-                Box(modifier = Modifier.fillMaxWidth().height(270.dp)) {
-                    Image(
-                        painter = painterResource(resolveFoodDrawable(restaurant.imageKey)),
-                        contentDescription = restaurant.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent, Color.Black.copy(alpha = 0.7f))
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(color = Color.White.copy(alpha = 0.9f), shape = CircleShape) {
-                            IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = Color(0xFF171717))
-                            }
-                        }
-                        Surface(color = Color.White.copy(alpha = 0.9f), shape = CircleShape) {
-                            IconButton(onClick = onToggleFavorite, modifier = Modifier.testTag("detail_fav_btn")) {
-                                Icon(
-                                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                    contentDescription = "Favorito",
-                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color(0xFF171717)
-                                )
-                            }
-                        }
-                    }
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = if (restaurant.isOpen) extra.success else Color(0xFF424242), shape = RoundedCornerShape(99.dp)) {
-                                Text(
-                                    if (restaurant.isOpen) "Aberto agora" else "Fechado",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                            if (restaurant.isSponsored) {
-                                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(99.dp)) {
-                                    Text(
-                                        "Patrocinado",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(restaurant.name, style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                        Text("${restaurant.category} • ${restaurant.neighborhood}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
-                    }
-                }
+                StorefrontHeroBanner(
+                    restaurant = restaurant,
+                    isFavorite = isFavorite,
+                    onBack = onBack,
+                    onToggleFavorite = onToggleFavorite
+                )
             }
 
             // Key Info Card
@@ -220,7 +191,11 @@ fun RestaurantDetailScreen(
                                     Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     Text("${restaurant.rating}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Text("${restReviews.size} avaliações", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                Text(
+                                    tr("${restReviews.size} reviews", "${restReviews.size} avaliações", "${restReviews.size} avis"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
                             }
                         }
                         Surface(
@@ -230,7 +205,7 @@ fun RestaurantDetailScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("${restaurant.distanceKm} km", style = MaterialTheme.typography.titleMedium)
-                                Text("Distância", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                Text(tr("Distance", "Distância", "Distance"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                             }
                         }
                         Surface(
@@ -239,8 +214,11 @@ fun RestaurantDetailScreen(
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("${restaurant.capacity} lug.", style = MaterialTheme.typography.titleMedium)
-                                Text("Capacidade", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                Text(
+                                    tr("${restaurant.capacity} seats", "${restaurant.capacity} lug.", "${restaurant.capacity} pl."),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(tr("Capacity", "Capacidade", "Capacité"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                             }
                         }
                     }
@@ -257,13 +235,20 @@ fun RestaurantDetailScreen(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Text("Horário: ${restaurant.openingHours}", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    tr("Hours: ${restaurant.openingHours}", "Horário: ${restaurant.openingHours}", "Horaires : ${restaurant.openingHours}"),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text("${restaurant.phone} • ${restaurant.email}", style = MaterialTheme.typography.bodyMedium)
                             }
-                            Text("Faixa de preços: ${restaurant.priceBand}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                tr("Price range: ${restaurant.priceBand}", "Faixa de preços: ${restaurant.priceBand}", "Gamme de prix : ${restaurant.priceBand}"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -276,7 +261,7 @@ fun RestaurantDetailScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Promoções Activas", style = MaterialTheme.typography.titleLarge)
+                        Text(tr("Active Promotions", "Promoções Activas", "Promotions actives"), style = MaterialTheme.typography.titleLarge)
                         restPromos.forEach { promo ->
                             Surface(
                                 color = extra.orangeSoft,
@@ -312,7 +297,7 @@ fun RestaurantDetailScreen(
             item {
                 Column(modifier = Modifier.padding(top = 12.dp)) {
                     Text(
-                        "Menu Completo (${restMenu.size})",
+                        tr("Full Menu (${restMenu.size})", "Menu Completo (${restMenu.size})", "Menu complet (${restMenu.size})"),
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
@@ -324,7 +309,7 @@ fun RestaurantDetailScreen(
                             FilterChip(
                                 selected = selectedMenuCat == cat,
                                 onClick = { selectedMenuCat = cat },
-                                label = { Text(cat) }
+                                label = { Text(if (cat == "Todos") tr("All", "Todos", "Tous") else cat) }
                             )
                         }
                     }
@@ -366,17 +351,54 @@ fun RestaurantDetailScreen(
                             Text(item.name, style = MaterialTheme.typography.titleSmall)
                             Text(item.description, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
                             if (item.ingredients.isNotBlank()) {
-                                Text("Ingredientes: ${item.ingredients}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                Text(tr("Ingredients: ${item.ingredients}", "Ingredientes: ${item.ingredients}", "Ingrédients : ${item.ingredients}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                             }
                             if (item.allergens.isNotBlank()) {
-                                Text("Alergénios: ${item.allergens}", style = MaterialTheme.typography.labelSmall, color = extra.danger)
+                                Text(tr("Allergens: ${item.allergens}", "Alergénios: ${item.allergens}", "Allergènes : ${item.allergens}"), style = MaterialTheme.typography.labelSmall, color = extra.danger)
                             }
-                            Text(
-                                formatKz(item.priceKz),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    formatKz(item.priceKz),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = storefrontAccent,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                val qty = if (cartBelongsToThisRestaurant) cartItems[item.id]?.quantity ?: 0 else 0
+                                if (item.isAvailable && !item.isExpired) {
+                                    if (qty == 0) {
+                                        Surface(
+                                            color = storefrontAccent.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { onAddToCart(item) },
+                                                modifier = Modifier.testTag("add_cart_${item.id}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Add,
+                                                    contentDescription = tr("Add to order", "Adicionar ao pedido", "Ajouter"),
+                                                    tint = storefrontAccent,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = { onRemoveFromCart(item.id) }) {
+                                                Icon(Icons.Filled.Remove, contentDescription = tr("Remove one", "Remover um", "Retirer"), modifier = Modifier.size(18.dp))
+                                            }
+                                            Text("$qty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                                            IconButton(onClick = { onAddToCart(item) }) {
+                                                Icon(Icons.Filled.Add, contentDescription = tr("Add one", "Adicionar um", "Ajouter"), tint = storefrontAccent, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -393,7 +415,7 @@ fun RestaurantDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Avaliações (${restReviews.size})", style = MaterialTheme.typography.titleLarge)
+                        Text(tr("Reviews (${restReviews.size})", "Avaliações (${restReviews.size})", "Avis (${restReviews.size})"), style = MaterialTheme.typography.titleLarge)
                         OutlinedButton(
                             onClick = { showReviewSheet = true },
                             shape = RoundedCornerShape(10.dp),
@@ -401,7 +423,7 @@ fun RestaurantDetailScreen(
                         ) {
                             Icon(Icons.Outlined.RateReview, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Avaliar")
+                            Text(tr("Review", "Avaliar", "Noter"))
                         }
                     }
 
@@ -420,14 +442,18 @@ fun RestaurantDetailScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(review.authorName, style = MaterialTheme.typography.titleSmall)
                                         if (review.verified) {
-                                            Icon(Icons.Filled.Verified, contentDescription = "Verificada", tint = extra.success, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Filled.Verified, contentDescription = tr("Verified", "Verificada", "Vérifié"), tint = extra.success, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                     Text("★ ${review.overallRating}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                                 Text(review.comment, style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Comida ${review.foodRating} • Serviço ${review.serviceRating} • Ambiente ${review.ambianceRating} • Preço ${review.valueRating}",
+                                    tr(
+                                        "Food ${review.foodRating} • Service ${review.serviceRating} • Ambiance ${review.ambianceRating} • Value ${review.valueRating}",
+                                        "Comida ${review.foodRating} • Serviço ${review.serviceRating} • Ambiente ${review.ambianceRating} • Preço ${review.valueRating}",
+                                        "Cuisine ${review.foodRating} • Service ${review.serviceRating} • Ambiance ${review.ambianceRating} • Prix ${review.valueRating}"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = extra.mutedText
                                 )
@@ -438,7 +464,7 @@ fun RestaurantDetailScreen(
             }
         }
 
-        // Fixed Bottom Reserve CTA
+        // Fixed Bottom Reserve + Live Order Cart CTA
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -451,25 +477,46 @@ fun RestaurantDetailScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Sem pré-pagamento obrigatório", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                    Text(restaurant.priceBand, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
-                }
-                Button(
+                OutlinedButton(
                     onClick = { showReserveSheet = true },
-                    modifier = Modifier.height(50.dp).testTag("detail_reserve_cta"),
+                    modifier = Modifier.weight(if (cartCount > 0) 0.44f else 1f).height(50.dp).testTag("detail_reserve_cta"),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    border = BorderStroke(1.dp, storefrontAccent.copy(alpha = 0.6f))
                 ) {
-                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Reservar Mesa", color = Color.White)
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp), tint = storefrontAccent)
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Reserve", "Reservar", "Réserver"), color = storefrontAccent, maxLines = 1)
+                }
+                if (cartCount > 0) {
+                    Button(
+                        onClick = { showCheckoutSheet = true },
+                        modifier = Modifier.weight(0.56f).height(50.dp).testTag("detail_checkout_cta"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = storefrontAccent)
+                    ) {
+                        Icon(Icons.Filled.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("Order ($cartCount) • ${formatKz(cartSubtotal)}", "Pedir ($cartCount) • ${formatKz(cartSubtotal)}", "Commander ($cartCount) • ${formatKz(cartSubtotal)}"), color = Color.White, maxLines = 1)
+                    }
                 }
             }
         }
+    }
+
+    if (showCheckoutSheet && activeCartList.isNotEmpty()) {
+        OrderCheckoutSheet(
+            restaurant = restaurant,
+            cartItems = activeCartList,
+            profile = profile,
+            onDismiss = { showCheckoutSheet = false },
+            onPlaceOrder = { name, phone, fulfillment, address, coords, method, ref, notes ->
+                onPlaceOrder(name, phone, fulfillment, address, coords, method, ref, notes)
+                showCheckoutSheet = false
+            }
+        )
     }
 
     if (showReserveSheet) {
@@ -506,7 +553,13 @@ private fun ReservationBookingSheet(
     onConfirm: (name: String, phone: String, date: String, time: String, people: Int, notes: String) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
-    val dates = listOf("Hoje", "Amanhã", "Quinta", "Sexta", "Sábado")
+    val dates = listOf(
+        tr("Today", "Hoje", "Aujourd'hui"),
+        tr("Tomorrow", "Amanhã", "Demain"),
+        tr("Thu", "Quinta", "Jeu"),
+        tr("Fri", "Sexta", "Ven"),
+        tr("Sat", "Sábado", "Sam")
+    )
     val times = listOf("12:00", "12:30", "13:00", "13:30", "19:00", "19:30", "20:00", "21:00")
 
     var guestName by remember { mutableStateOf(if (profile.isGuest) "" else profile.fullName) }
@@ -523,14 +576,21 @@ private fun ReservationBookingSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Reservar em ${restaurant.name}", style = MaterialTheme.typography.titleLarge)
             Text(
-                "O pedido fica Pendente até validação de disponibilidade pelo restaurante (capacidade: ${restaurant.capacity} lugares).",
+                tr("Reserve at ${restaurant.name}", "Reservar em ${restaurant.name}", "Réserver chez ${restaurant.name}"),
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                tr(
+                    "Your request stays Pending until the restaurant confirms availability (capacity: ${restaurant.capacity} seats).",
+                    "O pedido fica Pendente até validação de disponibilidade pelo restaurante (capacidade: ${restaurant.capacity} lugares).",
+                    "La demande reste En attente jusqu'à confirmation par le restaurant (capacité : ${restaurant.capacity} places)."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )
 
-            Text("Data", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Date", "Data", "Date"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(dates) { date ->
                     FilterChip(
@@ -541,7 +601,7 @@ private fun ReservationBookingSheet(
                 }
             }
 
-            Text("Horário", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Time", "Horário", "Heure"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(times) { time ->
                     FilterChip(
@@ -557,17 +617,17 @@ private fun ReservationBookingSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Número de pessoas", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Party size", "Número de pessoas", "Nombre de personnes"), style = MaterialTheme.typography.labelLarge)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                         IconButton(onClick = { if (partySize > 1) partySize-- }) {
-                            Icon(Icons.Filled.Remove, contentDescription = "Menos pessoas")
+                            Icon(Icons.Filled.Remove, contentDescription = tr("Fewer guests", "Menos pessoas", "Moins"))
                         }
                     }
                     Text("$partySize", style = MaterialTheme.typography.titleLarge)
                     Surface(shape = CircleShape, color = extra.orangeSoft) {
                         IconButton(onClick = { if (partySize < 16) partySize++ }) {
-                            Icon(Icons.Filled.Add, contentDescription = "Mais pessoas", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Add, contentDescription = tr("More guests", "Mais pessoas", "Plus"), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -576,21 +636,21 @@ private fun ReservationBookingSheet(
             OutlinedTextField(
                 value = guestName,
                 onValueChange = { guestName = it },
-                label = { Text("Seu nome") },
+                label = { Text(tr("Your name", "Seu nome", "Votre nom")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = guestPhone,
                 onValueChange = { guestPhone = it },
-                label = { Text("Telefone (+244)") },
+                label = { Text(tr("Phone", "Telefone", "Téléphone")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Observações (opcional)") },
+                label = { Text(tr("Notes (optional)", "Observações (opcional)", "Remarques (optionnel)")) },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -599,7 +659,7 @@ private fun ReservationBookingSheet(
                 modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_reservation_btn"),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("Enviar pedido de reserva", color = Color.White)
+                Text(tr("Send booking request", "Enviar pedido de reserva", "Envoyer la demande"), color = Color.White)
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -618,6 +678,7 @@ private fun ReviewSubmissionSheet(
     var ambiance by remember { mutableIntStateOf(4) }
     var value by remember { mutableIntStateOf(5) }
     var comment by remember { mutableStateOf("") }
+    val defaultComment = tr("Great experience!", "Óptima experiência!", "Excellente expérience !")
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -626,25 +687,25 @@ private fun ReviewSubmissionSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Avaliar $restaurantName", style = MaterialTheme.typography.titleLarge)
-            RatingRow("Qualidade da comida", food) { food = it }
-            RatingRow("Atendimento", service) { service = it }
-            RatingRow("Ambiente", ambiance) { ambiance = it }
-            RatingRow("Relação qualidade/preço", value) { value = it }
+            Text(tr("Review $restaurantName", "Avaliar $restaurantName", "Évaluer $restaurantName"), style = MaterialTheme.typography.titleLarge)
+            RatingRow(tr("Food quality", "Qualidade da comida", "Qualité des plats"), food) { food = it }
+            RatingRow(tr("Service", "Atendimento", "Service"), service) { service = it }
+            RatingRow(tr("Ambiance", "Ambiente", "Ambiance"), ambiance) { ambiance = it }
+            RatingRow(tr("Value for money", "Relação qualidade/preço", "Rapport qualité/prix"), value) { value = it }
             HorizontalDivider()
             OutlinedTextField(
                 value = comment,
                 onValueChange = { comment = it },
-                label = { Text("Conte a sua experiência") },
+                label = { Text(tr("Share your experience", "Conte a sua experiência", "Partagez votre expérience")) },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
             Button(
-                onClick = { onSubmit(food, service, ambiance, value, comment.ifBlank { "Óptima experiência!" }) },
+                onClick = { onSubmit(food, service, ambiance, value, comment.ifBlank { defaultComment }) },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("Publicar avaliação verificada", color = Color.White)
+                Text(tr("Publish verified review", "Publicar avaliação verificada", "Publier l'avis vérifié"), color = Color.White)
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -664,7 +725,7 @@ private fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit) {
                 IconButton(onClick = { onChange(star) }) {
                     Icon(
                         if (star <= value) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                        contentDescription = "$star estrelas",
+                        contentDescription = tr("$star stars", "$star estrelas", "$star étoiles"),
                         tint = if (star <= value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )

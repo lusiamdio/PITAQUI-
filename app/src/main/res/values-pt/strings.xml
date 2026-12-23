@@ -19,9 +19,12 @@
     <string name="btn_start">Começar</string>
     <string name="btn_sign_in">Entrar</string>
     <string name="btn_create_account">Criar conta</string>
+    <string name="btn_log_out">Terminar sessão</string>
     <string name="btn_guest">Explorar como visitante</string>
     <string name="btn_reserve">Reservar</string>
     <string name="btn_view_restaurant">Ver restaurante</string>
+    <string name="language_section_title">Idioma</string>
+    <string name="language_subtitle">Escolha o idioma de toda a plataforma.</string>
     <string name="currency_section_title">Moeda &amp; Região</string>
     <string name="currency_subtitle">Usada para apresentar preços de pratos e menus.</string>
     <string name="legal_title">Privacidade, Termos &amp; Segurança</string>

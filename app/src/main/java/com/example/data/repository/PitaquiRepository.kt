@@ -57,6 +57,8 @@ class PitaquiRepository(
 
     suspend fun setCurrency(currencyCode: String) = prefs.setCurrency(currencyCode)
 
+    suspend fun setLanguage(languageCode: String) = prefs.setLanguage(languageCode)
+
     suspend fun setConsentAccepted(accepted: Boolean) = prefs.setConsentAccepted(accepted)
 
     suspend fun deleteAccount() {
@@ -107,6 +109,7 @@ class PitaquiRepository(
         val reservation = ReservationEntity(
             code = code,
             restaurantId = restaurant.id,
+            restaurantOwnerUid = restaurant.ownerUid,
             restaurantName = restaurant.name,
             guestName = guestName.trim().ifBlank { "Cliente PITAQUI" },
             guestPhone = cleanPhone,
@@ -251,6 +254,10 @@ class PitaquiRepository(
                 timeLabel = "Agora"
             )
         )
+    }
+
+    suspend fun updateRestaurant(restaurant: RestaurantEntity) {
+        dao.updateRestaurant(restaurant)
     }
 
     suspend fun approveRestaurant(restaurant: RestaurantEntity, actorRole: String) {

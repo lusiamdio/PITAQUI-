@@ -10,9 +10,15 @@ import com.example.data.local.UserPreferences
 import com.example.data.model.AdminRole
 import com.example.data.model.AiMessage
 import com.example.data.model.AuditLogEntity
+import com.example.data.model.CartItem
 import com.example.data.model.CorporateRequestEntity
+import com.example.data.model.FoodOrder
+import com.example.data.model.FulfillmentType
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.NotificationEntity
+import com.example.data.model.OrderStatus
+import com.example.data.model.PaymentMethod
+import com.example.data.model.PaymentStatus
 import com.example.data.model.PromotionEntity
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
@@ -20,16 +26,23 @@ import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
 import com.example.data.model.SubscriptionConfigEntity
 import com.example.data.model.UserProfile
+import com.example.data.model.buildItemsSummary
+import com.example.data.model.computeOrderTotals
+import com.example.data.model.estimateEtaMinutes
 import com.example.data.repository.AiRepository
 import com.example.data.repository.AppRole
 import com.example.data.repository.CloudCatalogRepository
+import com.example.data.repository.CloudOrdersRepository
+import com.example.data.repository.CloudReservation
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.CloudUserProfile
 import com.example.data.repository.GeminiAiRepository
 import com.example.data.repository.PitaquiRepository
 import com.example.location.DeviceCoordinates
 import com.example.location.calculateDistanceKm
+import com.example.util.AppLanguage
 import com.example.util.CurrencyCode
+import com.example.util.trLang
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -56,6 +69,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     private val repository = PitaquiRepository(db.pitaquiDao(), prefs)
     private val cloudSync by lazy { CloudSyncRepository(application) }
     private val cloudCatalog by lazy { CloudCatalogRepository(application) }
+    private val cloudOrders by lazy { CloudOrdersRepository(application) }
     private val aiRepository: AiRepository = GeminiAiRepository()
 
     private val _currentRole = MutableStateFlow(AppRole.CONSUMER)
@@ -63,6 +77,9 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isCloudSignedIn = MutableStateFlow(false)
     val isCloudSignedIn: StateFlow<Boolean> = _isCloudSignedIn.asStateFlow()
+
+    private val _currentCloudUid = MutableStateFlow("")
+    val currentCloudUid: StateFlow<String> = _currentCloudUid.asStateFlow()
 
     private val _deviceCoordinates = MutableStateFlow<DeviceCoordinates?>(null)
     val deviceCoordinates: StateFlow<DeviceCoordinates?> = _deviceCoordinates.asStateFlow()
@@ -135,6 +152,58 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         else flowOf(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val customerOrders: StateFlow<List<FoodOrder>> = _isCloudSignedIn.flatMapLatest { signedIn ->
+        val uid = if (signedIn) {
+            try { Firebase.auth.currentUser?.uid.orEmpty() } catch (_: Exception) { "" }
+        } else ""
+        if (uid.isNotBlank()) cloudOrders.observeCustomerOrders(uid)
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val restaurantOrders: StateFlow<List<FoodOrder>> = combine(
+        _currentRole,
+        _isCloudSignedIn
+    ) { role, signedIn ->
+        role to signedIn
+    }.flatMapLatest { (role, signedIn) ->
+        val uid = if (signedIn) {
+            try { Firebase.auth.currentUser?.uid.orEmpty() } catch (_: Exception) { "" }
+        } else ""
+        when {
+            signedIn && role == AppRole.ADMIN -> cloudOrders.observeAllOrdersForAdmin()
+            signedIn && role == AppRole.BUSINESS && uid.isNotBlank() -> cloudOrders.observeRestaurantOrders(uid)
+            else -> flowOf(emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val incomingReservations: StateFlow<List<CloudReservation>> = combine(
+        _currentRole,
+        _isCloudSignedIn
+    ) { role, signedIn ->
+        role to signedIn
+    }.flatMapLatest { (role, signedIn) ->
+        val uid = if (signedIn) {
+            try { Firebase.auth.currentUser?.uid.orEmpty() } catch (_: Exception) { "" }
+        } else ""
+        if (signedIn && role in listOf(AppRole.BUSINESS, AppRole.ADMIN) && uid.isNotBlank()) {
+            cloudSync.observeRestaurantReservations(uid)
+        } else {
+            flowOf(emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val customerCloudReservations: StateFlow<List<CloudReservation>> = _isCloudSignedIn.flatMapLatest { signedIn ->
+        if (signedIn) cloudSync.observeMyReservations()
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Live shopping cart scoped to one restaurant storefront
+    private val _cartRestaurantId = MutableStateFlow<Long?>(null)
+    val cartRestaurantId: StateFlow<Long?> = _cartRestaurantId.asStateFlow()
+
+    private val _cartItems = MutableStateFlow<Map<Long, CartItem>>(emptyMap())
+    val cartItems: StateFlow<Map<Long, CartItem>> = _cartItems.asStateFlow()
+
     val favoriteIds: StateFlow<Set<Long>> = repository.favoriteIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
@@ -204,6 +273,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
             null
         }
         _isCloudSignedIn.value = user != null
+        _currentCloudUid.value = user?.uid.orEmpty()
         if (user == null) {
             profileSyncJob?.cancel()
             profileSyncJob = null
@@ -304,9 +374,120 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.completeOnboardingAsGuest() }
     }
 
-    fun onGoogleAuthComplete() {
-        refreshCloudSession()
-        _snackbarMessage.value = "Sessão Google iniciada e perfil sincronizado!"
+    fun onGoogleAuthComplete(
+        fullName: String = "",
+        phone: String = "",
+        location: String = "",
+        asPartner: Boolean = false,
+        acceptConsent: Boolean = false,
+        onResolved: ((AppRole, Boolean) -> Unit)? = null
+    ) {
+        val user = try {
+            Firebase.auth.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        _isCloudSignedIn.value = user != null
+        _currentCloudUid.value = user?.uid.orEmpty()
+        if (user == null) {
+            refreshCloudSession()
+            return
+        }
+        profileSyncJob?.cancel()
+        syncingUid = user.uid
+        profileSyncJob = viewModelScope.launch {
+            try {
+                val result = cloudSync.ensureUserProfile(
+                    preferredDisplayName = fullName,
+                    preferredPhone = phone,
+                    preferredLocation = location,
+                    preferBusinessRole = asPartner,
+                    acceptConsent = acceptConsent
+                )
+                result.onSuccess { cloud ->
+                    lastSyncedUid = user.uid
+                    val role = AppRole.fromRaw(cloud.role)
+                    _currentRole.value = role
+                    repository.signInProfile(
+                        fullName = cloud.fullName.ifBlank { user.displayName ?: "Cliente PITAQUI" },
+                        email = cloud.email.ifBlank { user.email ?: "" },
+                        phone = cloud.phone.ifBlank { "" }
+                    )
+                    if (location.isNotBlank()) repository.setLocation(location)
+                    if (cloud.currency.isNotBlank()) {
+                        repository.setCurrency(CurrencyCode.fromRaw(cloud.currency).name)
+                    }
+                    if (acceptConsent || cloud.apdConsentAt != null) {
+                        repository.setConsentAccepted(true)
+                    }
+                    val hasVenue = restaurants.value.any { it.ownerUid == user.uid }
+                    _snackbarMessage.value = if (asPartner) {
+                        "Restaurant Partner account ready!"
+                    } else {
+                        "Signed in with Google and synced!"
+                    }
+                    onResolved?.invoke(role, hasVenue)
+                }.onFailure { err ->
+                    Log.w(TAG, "Cloud profile sync after sign-in failed: ${err.message}")
+                    val fallbackRole = if (cloudSync.isBootstrapAdmin()) AppRole.ADMIN else _currentRole.value
+                    _currentRole.value = fallbackRole
+                    onResolved?.invoke(fallbackRole, false)
+                }
+            } finally {
+                if (syncingUid == user.uid) syncingUid = null
+            }
+        }
+    }
+
+    fun completeRestaurantOnboarding(
+        restaurant: RestaurantEntity,
+        onComplete: (Result<Long>) -> Unit
+    ) {
+        val user = try {
+            Firebase.auth.currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (user == null) {
+            val err = IllegalStateException("Please sign in with Google before launching your storefront.")
+            _snackbarMessage.value = err.message
+            onComplete(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val upgradeResult = cloudSync.upgradeToBusinessPartner(
+                displayName = restaurant.ownerName.ifBlank { user.displayName ?: "Restaurant Partner" },
+                phone = restaurant.phone,
+                preferredLocation = restaurant.neighborhood
+            )
+            upgradeResult.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Could not activate partner account."
+                onComplete(Result.failure(err))
+                return@launch
+            }
+            val verifiedRole = upgradeResult.getOrNull() ?: AppRole.BUSINESS
+            _currentRole.value = verifiedRole
+            _isCloudSignedIn.value = true
+            _currentCloudUid.value = user.uid
+            lastSyncedUid = user.uid
+            repository.signInProfile(
+                fullName = restaurant.ownerName.ifBlank { user.displayName ?: "Restaurant Partner" },
+                email = restaurant.email.ifBlank { user.email ?: "" },
+                phone = restaurant.phone
+            )
+            repository.setConsentAccepted(true)
+            val ownedDraft = restaurant.copy(ownerUid = user.uid, isApproved = false, isSuspended = false)
+            cloudCatalog.createRestaurant(ownedDraft)
+                .onSuccess { numId ->
+                    repository.registerRestaurant(ownedDraft.copy(id = numId))
+                    _snackbarMessage.value = "Storefront launched! Welcome to your Management Dashboard."
+                    onComplete(Result.success(numId))
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Could not create storefront in the cloud."
+                    onComplete(Result.failure(err))
+                }
+        }
     }
 
     fun onSignedOut() {
@@ -315,6 +496,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         syncingUid = null
         lastSyncedUid = null
         _isCloudSignedIn.value = false
+        _currentCloudUid.value = ""
         _currentRole.value = AppRole.CONSUMER
         viewModelScope.launch {
             repository.completeOnboardingAsGuest()
@@ -348,7 +530,30 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
             if (_isCloudSignedIn.value) {
                 cloudCatalog.updateCurrencyPreference(currency.name)
             }
-            _snackbarMessage.value = "Currency updated to ${currency.displayName}."
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Currency updated to ${currency.displayName}.",
+                pt = "Moeda actualizada para ${currency.displayName}.",
+                fr = "Devise mise à jour : ${currency.displayName}."
+            )
+        }
+    }
+
+    fun activeLanguage(): AppLanguage {
+        val raw = userProfile.value.language
+        return if (raw.isBlank()) AppLanguage.systemDefault() else AppLanguage.fromRaw(raw)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            repository.setLanguage(language.code)
+            _snackbarMessage.value = trLang(
+                language,
+                en = "Language set to English.",
+                pt = "Idioma definido para Português.",
+                fr = "Langue définie sur Français."
+            )
         }
     }
 
@@ -423,6 +628,220 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateReservationStatus(reservation, newStatus, proposedTime)
             _snackbarMessage.value = "Reserva ${reservation.code}: ${newStatus.label}."
+        }
+    }
+
+    fun updateCloudReservationStatus(
+        reservationId: String,
+        code: String,
+        newStatus: ReservationStatus,
+        proposedTime: String? = null
+    ) {
+        viewModelScope.launch {
+            cloudSync.updateCloudReservationStatus(reservationId, newStatus, proposedTime)
+                .onSuccess {
+                    _snackbarMessage.value = "Booking $code updated to ${newStatus.label}."
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Failed to update booking."
+                }
+        }
+    }
+
+    // --- Cart & Real-Time Food Ordering ---
+    fun addToCart(restaurantId: Long, dish: MenuItemEntity) {
+        val currentRest = _cartRestaurantId.value
+        val currentMap = if (currentRest == restaurantId) {
+            _cartItems.value.toMutableMap()
+        } else {
+            _cartRestaurantId.value = restaurantId
+            mutableMapOf()
+        }
+        val existing = currentMap[dish.id]
+        currentMap[dish.id] = CartItem(dish = dish, quantity = (existing?.quantity ?: 0) + 1)
+        _cartItems.value = currentMap
+    }
+
+    fun removeFromCart(dishId: Long) {
+        val currentMap = _cartItems.value.toMutableMap()
+        val existing = currentMap[dishId] ?: return
+        if (existing.quantity <= 1) {
+            currentMap.remove(dishId)
+        } else {
+            currentMap[dishId] = existing.copy(quantity = existing.quantity - 1)
+        }
+        _cartItems.value = currentMap
+        if (currentMap.isEmpty()) {
+            _cartRestaurantId.value = null
+        }
+    }
+
+    fun clearCart() {
+        _cartItems.value = emptyMap()
+        _cartRestaurantId.value = null
+    }
+
+    fun placeOrder(
+        restaurant: RestaurantEntity,
+        customerName: String,
+        customerPhone: String,
+        fulfillmentType: FulfillmentType,
+        deliveryAddress: String,
+        deliveryCoords: DeviceCoordinates?,
+        paymentMethod: PaymentMethod,
+        paymentReference: String,
+        notes: String,
+        onResult: (Result<FoodOrder>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val items = _cartItems.value.values.toList()
+            val totals = computeOrderTotals(items, fulfillmentType, restaurant.deliveryFeeKz)
+            if (totals.itemCount <= 0) {
+                val err = Result.failure<FoodOrder>(IllegalStateException("Add at least one item to your cart."))
+                _snackbarMessage.value = err.exceptionOrNull()?.message
+                onResult(err)
+                return@launch
+            }
+            if (restaurant.minOrderKz > 0 && totals.subtotalKz < restaurant.minOrderKz) {
+                val err = Result.failure<FoodOrder>(IllegalStateException("Minimum order for ${restaurant.name} is ${restaurant.minOrderKz} Kz."))
+                _snackbarMessage.value = err.exceptionOrNull()?.message
+                onResult(err)
+                return@launch
+            }
+            val distKm = if (deliveryCoords != null && (restaurant.latitude != 0.0 || restaurant.longitude != 0.0)) {
+                calculateDistanceKm(restaurant.latitude, restaurant.longitude, deliveryCoords.latitude, deliveryCoords.longitude)
+            } else {
+                restaurant.distanceKm.takeIf { it > 0.0 }
+            }
+            val eta = estimateEtaMinutes(
+                distanceKm = if (fulfillmentType == FulfillmentType.DELIVERY) distKm else null,
+                basePrepMinutes = restaurant.etaMinutes.coerceAtLeast(10)
+            )
+            val result = cloudOrders.createOrder(
+                restaurantId = restaurant.id,
+                restaurantOwnerUid = restaurant.ownerUid,
+                restaurantName = restaurant.name,
+                restaurantLat = restaurant.latitude.takeIf { it != 0.0 },
+                restaurantLng = restaurant.longitude.takeIf { it != 0.0 },
+                customerName = customerName,
+                customerPhone = customerPhone,
+                fulfillmentType = fulfillmentType,
+                deliveryAddress = deliveryAddress,
+                deliveryLat = deliveryCoords?.latitude ?: _deviceCoordinates.value?.latitude,
+                deliveryLng = deliveryCoords?.longitude ?: _deviceCoordinates.value?.longitude,
+                itemsSummary = buildItemsSummary(items),
+                itemCount = totals.itemCount,
+                subtotalKz = totals.subtotalKz,
+                deliveryFeeKz = totals.deliveryFeeKz,
+                paymentMethod = paymentMethod,
+                paymentReference = paymentReference,
+                etaMinutes = eta,
+                notes = notes
+            )
+            result.onSuccess { order ->
+                clearCart()
+                _snackbarMessage.value = "Order ${order.orderCode} sent in real time!"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Sign in with Google to place live orders."
+            }
+            onResult(result)
+        }
+    }
+
+    fun observeOrderLive(orderId: String) = cloudOrders.observeOrder(orderId)
+
+    fun submitPaymentReference(orderId: String, reference: String) {
+        viewModelScope.launch {
+            cloudOrders.submitPaymentReference(orderId, reference)
+                .onSuccess {
+                    _snackbarMessage.value = "Payment reference sent! Waiting for restaurant confirmation."
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Could not submit payment reference."
+                }
+        }
+    }
+
+    fun cancelOrder(orderId: String) {
+        viewModelScope.launch {
+            cloudOrders.cancelCustomerOrder(orderId)
+                .onSuccess { _snackbarMessage.value = "Order cancelled." }
+                .onFailure { err -> _snackbarMessage.value = err.message ?: "Order could not be cancelled." }
+        }
+    }
+
+    fun advanceOrderStatus(order: FoodOrder, nextStatus: OrderStatus, etaMinutes: Int? = null) {
+        if (!canAccessBusinessPortal()) return
+        viewModelScope.launch {
+            cloudOrders.updateOrderStatus(order.id, nextStatus, etaMinutes)
+                .onSuccess {
+                    _snackbarMessage.value = "${order.orderCode}: ${nextStatus.label}"
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Failed to update order status."
+                }
+        }
+    }
+
+    fun confirmOrderPayment(order: FoodOrder, status: PaymentStatus = PaymentStatus.PAID) {
+        if (!canAccessBusinessPortal()) return
+        viewModelScope.launch {
+            cloudOrders.updatePaymentStatus(order.id, status)
+                .onSuccess {
+                    _snackbarMessage.value = "Payment for ${order.orderCode}: ${status.label}."
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Failed to update payment status."
+                }
+        }
+    }
+
+    fun updateCourierDispatch(
+        order: FoodOrder,
+        courierName: String,
+        courierPhone: String,
+        etaMinutes: Int,
+        courierCoords: DeviceCoordinates?,
+        markOutForDelivery: Boolean
+    ) {
+        if (!canAccessBusinessPortal()) return
+        viewModelScope.launch {
+            cloudOrders.updateCourierDispatch(
+                orderId = order.id,
+                courierName = courierName,
+                courierPhone = courierPhone,
+                etaMinutes = etaMinutes,
+                courierLat = courierCoords?.latitude,
+                courierLng = courierCoords?.longitude,
+                markOutForDelivery = markOutForDelivery
+            ).onSuccess {
+                _snackbarMessage.value = if (courierCoords != null) {
+                    "Live GPS & courier updated for ${order.orderCode}!"
+                } else {
+                    "Courier dispatch updated for ${order.orderCode}."
+                }
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Failed to update courier location."
+            }
+        }
+    }
+
+    fun updateStorefront(restaurant: RestaurantEntity) {
+        if (!canAccessBusinessPortal()) return
+        viewModelScope.launch {
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateStorefront(restaurant)
+                    .onSuccess {
+                        repository.updateRestaurant(restaurant)
+                        _snackbarMessage.value = "Storefront published live!"
+                    }
+                    .onFailure { err ->
+                        _snackbarMessage.value = err.message ?: "Failed to publish storefront."
+                    }
+            } else {
+                repository.updateRestaurant(restaurant)
+                _snackbarMessage.value = "Storefront saved locally."
+            }
         }
     }
 

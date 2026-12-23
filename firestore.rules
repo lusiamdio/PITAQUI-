@@ -99,6 +99,17 @@ service cloud.firestore {
              data.capacity is int && data.capacity >= 1 && data.capacity <= 2000 &&
              (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan.size() <= 40)) &&
              (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0)) &&
+             (!('storefrontTheme' in data) || (data.storefrontTheme in ['CLASSIC', 'LUXURY_DARK', 'COASTAL', 'EDITORIAL', 'BISTRO_GOLD'])) &&
+             (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 140)) &&
+             (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 200)) &&
+             (!('brandColorHex' in data) || (data.brandColorHex is string && data.brandColorHex.matches('^#[0-9A-Fa-f]{6}$'))) &&
+             (!('acceptsDelivery' in data) || data.acceptsDelivery is bool) &&
+             (!('acceptsPickup' in data) || data.acceptsPickup is bool) &&
+             (!('deliveryFeeKz' in data) || (data.deliveryFeeKz is int && data.deliveryFeeKz >= 0 && data.deliveryFeeKz <= 500000)) &&
+             (!('minOrderKz' in data) || (data.minOrderKz is int && data.minOrderKz >= 0 && data.minOrderKz <= 5000000)) &&
+             (!('etaMinutes' in data) || (data.etaMinutes is int && data.etaMinutes >= 5 && data.etaMinutes <= 240)) &&
+             (!('paymentMethodsCsv' in data) || (data.paymentMethodsCsv is string && data.paymentMethodsCsv.size() <= 120)) &&
+             (!('paymentAccountHint' in data) || (data.paymentAccountHint is string && data.paymentAccountHint.size() <= 160)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -147,6 +158,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.code is string && data.code.size() >= 4 && data.code.size() <= 24 &&
              data.restaurantId is int && data.restaurantId >= 0 &&
+             (!('restaurantOwnerUid' in data) || (data.restaurantOwnerUid is string && data.restaurantOwnerUid.size() <= 128)) &&
              data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
              data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
              data.guestPhone is string && data.guestPhone.size() >= 6 && data.guestPhone.size() <= 32 &&
@@ -156,6 +168,40 @@ service cloud.firestore {
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
              data.status in ['PENDING', 'CONFIRMED', 'PROPOSED_CHANGE', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] &&
              (!('proposedTimeSlot' in data) || data.proposedTimeSlot == null || (data.proposedTimeSlot is string && data.proposedTimeSlot.size() <= 16)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLatLng(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90 && lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 &&
+             data.restaurantId is int && data.restaurantId > 0 &&
+             data.restaurantOwnerUid is string && data.restaurantOwnerUid.size() <= 128 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+             data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 32 &&
+             data.fulfillmentType in ['DELIVERY', 'PICKUP', 'DINE_IN'] &&
+             (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 240)) &&
+             (!('deliveryLat' in data) || !('deliveryLng' in data) || isValidLatLng(data.deliveryLat, data.deliveryLng)) &&
+             (!('restaurantLat' in data) || !('restaurantLng' in data) || isValidLatLng(data.restaurantLat, data.restaurantLng)) &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 1000 &&
+             data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 200 &&
+             data.subtotalKz is int && data.subtotalKz >= 0 && data.subtotalKz <= 50000000 &&
+             data.deliveryFeeKz is int && data.deliveryFeeKz >= 0 && data.deliveryFeeKz <= 500000 &&
+             data.totalKz is int && data.totalKz == data.subtotalKz + data.deliveryFeeKz &&
+             data.paymentMethod in ['MULTICAIXA_EXPRESS', 'BANK_REFERENCE', 'CARD', 'CASH'] &&
+             data.paymentStatus in ['PENDING', 'AWAITING_CONFIRMATION', 'PAID', 'REFUNDED'] &&
+             (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
+             data.orderStatus in ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'] &&
+             (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 100)) &&
+             (!('courierPhone' in data) || (data.courierPhone is string && data.courierPhone.size() <= 32)) &&
+             (!('courierLat' in data) || !('courierLng' in data) || isValidLatLng(data.courierLat, data.courierLng)) &&
+             data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 240 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -213,15 +259,19 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'role', 'createdAt', 'updatedAt']) &&
-                       (incoming().role == 'CONSUMER' || isAdmin()) &&
+                       (incoming().role in ['CONSUMER', 'BUSINESS'] || isAdmin()) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
                        (isOwner(userId) &&
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
-                        incoming().role == existing().role &&
-                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'updatedAt'])) ||
+                        (
+                          (incoming().role == existing().role &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'updatedAt'])) ||
+                          (existing().role == 'CONSUMER' && incoming().role == 'BUSINESS' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'role', 'updatedAt']))
+                        )) ||
                        (isAdmin() &&
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
@@ -312,16 +362,24 @@ service cloud.firestore {
       allow delete: if isValidId(promoId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
     }
 
-    // --- Reservations (owner-isolated; terminal states locked unless admin) ---
+    // --- Reservations (owner & restaurant-owner isolated; terminal states locked unless admin) ---
     match /reservations/{reservationId} {
-      allow get: if isValidId(reservationId) && (isSignedIn() && (existing().userId == request.auth.uid || isAdmin()));
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(reservationId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        ('restaurantOwnerUid' in existing() && existing().restaurantOwnerUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.restaurantOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
 
       allow create: if isSignedIn() && isValidId(reservationId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().status == 'PENDING' &&
                        incoming().keys().hasAll(['userId', 'code', 'restaurantId', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'code', 'restaurantId', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'notes', 'status', 'proposedTimeSlot', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'code', 'restaurantId', 'restaurantOwnerUid', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'notes', 'status', 'proposedTimeSlot', 'createdAt', 'updatedAt']) &&
                        isValidReservation(incoming());
 
       allow update: if isSignedIn() && isValidId(reservationId) && isValidReservation(incoming()) && (
@@ -331,10 +389,58 @@ service cloud.firestore {
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timeSlot', 'proposedTimeSlot', 'updatedAt']) &&
-                        incoming().status in ['CANCELLED', 'CONFIRMED'])
+                        incoming().status in ['CANCELLED', 'CONFIRMED']) ||
+                       ('restaurantOwnerUid' in existing() &&
+                        existing().restaurantOwnerUid != '' &&
+                        existing().restaurantOwnerUid == request.auth.uid &&
+                        incoming().userId == existing().userId &&
+                        incoming().restaurantOwnerUid == existing().restaurantOwnerUid &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timeSlot', 'proposedTimeSlot', 'updatedAt']))
                      );
 
       allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // --- Real-Time Food Orders, Payments & Live Delivery Tracking ---
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        (existing().restaurantOwnerUid != '' && existing().restaurantOwnerUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.restaurantOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().orderStatus == 'PLACED' &&
+                       incoming().paymentStatus in ['PENDING', 'AWAITING_CONFIRMATION'] &&
+                       incoming().keys().hasAll(['userId', 'orderCode', 'restaurantId', 'restaurantOwnerUid', 'restaurantName', 'customerName', 'customerPhone', 'fulfillmentType', 'itemsSummary', 'itemCount', 'subtotalKz', 'deliveryFeeKz', 'totalKz', 'paymentMethod', 'paymentStatus', 'orderStatus', 'etaMinutes', 'createdAt', 'updatedAt']) &&
+                       isValidOrder(incoming());
+
+      allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().restaurantOwnerUid == existing().restaurantOwnerUid &&
+                       incoming().restaurantId == existing().restaurantId &&
+                       incoming().subtotalKz == existing().subtotalKz &&
+                       incoming().deliveryFeeKz == existing().deliveryFeeKz &&
+                       incoming().totalKz == existing().totalKz &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (existing().restaurantOwnerUid != '' &&
+                          existing().restaurantOwnerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'courierName', 'courierPhone', 'courierLat', 'courierLng', 'etaMinutes', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['paymentReference', 'paymentStatus', 'orderStatus', 'updatedAt']) &&
+                          (incoming().orderStatus == existing().orderStatus || (existing().orderStatus == 'PLACED' && incoming().orderStatus == 'CANCELLED')) &&
+                          (incoming().paymentStatus == existing().paymentStatus || (existing().paymentStatus == 'PENDING' && incoming().paymentStatus == 'AWAITING_CONFIRMATION')))
+                       );
+
+      allow delete: if isValidId(orderId) && isAdmin();
     }
 
     // --- Reviews (public read, signed-in create, admin moderation) ---

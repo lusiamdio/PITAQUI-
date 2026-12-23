@@ -44,22 +44,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import com.example.data.model.FoodOrder
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.OrderStatusBadge
+import com.example.ui.components.PaymentStatusBadge
 import com.example.ui.components.ReservationStatusBadge
+import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun ReservationsScreen(
     reservations: List<ReservationEntity>,
+    orders: List<FoodOrder>,
+    onTrackOrder: (String) -> Unit,
     onAcceptProposedTime: (ReservationEntity) -> Unit,
     onCancelReservation: (ReservationEntity) -> Unit,
     onExploreClick: () -> Unit
 ) {
     val extra = LocalPitaquiColors.current
+    var sectionTab by remember { mutableStateOf(0) }
     var filter by remember { mutableStateOf("Activas") }
     val filters = listOf("Activas", "Todas", "Concluídas", "Canceladas")
+    val filterLabels = mapOf(
+        "Activas" to tr("Active", "Activas", "Actives"),
+        "Todas" to tr("All", "Todas", "Toutes"),
+        "Concluídas" to tr("Completed", "Concluídas", "Terminées"),
+        "Canceladas" to tr("Cancelled", "Canceladas", "Annulées")
+    )
 
     val filtered = remember(reservations, filter) {
         reservations.filter { res ->
@@ -88,29 +105,115 @@ fun ReservationsScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Minhas Reservas", style = MaterialTheme.typography.headlineMedium)
+            Text(tr("Orders & Bookings", "Pedidos e Reservas", "Commandes & Réservations"), style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Acompanhe confirmações, alterações de horário e códigos de check-in.",
+                tr(
+                    "Track live food deliveries, payment verification, and table confirmations.",
+                    "Acompanhe entregas em tempo real, pagamentos e confirmações de mesa.",
+                    "Suivez les livraisons en direct, paiements et confirmations de table."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filters) { f ->
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { filter = f },
-                        label = { Text(f) }
-                    )
+            TabRow(selectedTabIndex = sectionTab) {
+                Tab(
+                    selected = sectionTab == 0,
+                    onClick = { sectionTab = 0 },
+                    text = { Text(tr("Live Orders (${orders.size})", "Pedidos (${orders.size})", "Commandes (${orders.size})")) }
+                )
+                Tab(
+                    selected = sectionTab == 1,
+                    onClick = { sectionTab = 1 },
+                    text = { Text(tr("Bookings (${reservations.size})", "Reservas (${reservations.size})", "Réservations (${reservations.size})")) }
+                )
+            }
+            if (sectionTab == 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filters) { f ->
+                        FilterChip(
+                            selected = filter == f,
+                            onClick = { filter = f },
+                            label = { Text(filterLabels[f] ?: f) }
+                        )
+                    }
                 }
             }
         }
 
-        if (filtered.isEmpty()) {
+        if (sectionTab == 0) {
+            if (orders.isEmpty()) {
+                EmptyStateView(
+                    icon = { Icon(Icons.Filled.DeliveryDining, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    title = tr("No orders yet", "Ainda sem pedidos", "Aucune commande"),
+                    subtitle = tr(
+                        "Open any restaurant storefront to order food with real-time delivery tracking.",
+                        "Abra qualquer vitrine de restaurante para pedir comida com rastreio em tempo real.",
+                        "Ouvrez la vitrine d'un restaurant pour commander avec suivi en direct."
+                    ),
+                    actionLabel = tr("Explore storefronts", "Explorar vitrines", "Explorer les restaurants"),
+                    onAction = onExploreClick
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(orders, key = { it.id }) { order ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().testTag("order_card_${order.orderCode}"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, extra.cardBorder)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${order.orderCode} • ${order.restaurantName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                                    OrderStatusBadge(order.orderStatus)
+                                }
+                                Text(order.itemsSummary, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(formatKz(order.totalKz), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+                                    PaymentStatusBadge(order.paymentStatus)
+                                }
+                                Button(
+                                    onClick = { onTrackOrder(order.id) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("track_order_btn_${order.orderCode}")
+                                ) {
+                                    Icon(Icons.Filled.DeliveryDining, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        tr(
+                                            "Track Live (~${order.etaMinutes} min)",
+                                            "Acompanhar (~${order.etaMinutes} min)",
+                                            "Suivre en direct (~${order.etaMinutes} min)"
+                                        ),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (filtered.isEmpty()) {
             EmptyStateView(
                 icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                title = "Sem reservas aqui",
-                subtitle = "Explore os restaurantes de Luanda e reserve a sua mesa sem complicações.",
-                actionLabel = "Descobrir restaurantes",
+                title = tr("No table bookings here", "Sem reservas nesta lista", "Aucune réservation ici"),
+                subtitle = tr(
+                    "Explore restaurants and book a table in real time.",
+                    "Explore os restaurantes e reserve uma mesa em tempo real.",
+                    "Explorez les restaurants et réservez une table en temps réel."
+                ),
+                actionLabel = tr("Discover restaurants", "Descobrir restaurantes", "Découvrir des restaurants"),
                 onAction = onExploreClick
             )
         } else {
@@ -161,14 +264,21 @@ fun ReservationsScreen(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Filled.Groups, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(15.dp))
-                                    Text("${res.partySize} pess.", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        tr("${res.partySize} guests", "${res.partySize} pess.", "${res.partySize} pers."),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
                             }
 
                             if (status == ReservationStatus.PROPOSED_CHANGE && !res.proposedTimeSlot.isNullOrBlank()) {
                                 Surface(color = extra.warningSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                     Text(
-                                        "O restaurante propôs um novo horário: ${res.proposedTimeSlot}. Aceita a alteração?",
+                                        tr(
+                                            "The restaurant proposed a new time: ${res.proposedTimeSlot}. Accept the change?",
+                                            "O restaurante propôs um novo horário: ${res.proposedTimeSlot}. Aceita a alteração?",
+                                            "Le restaurant propose un nouvel horaire : ${res.proposedTimeSlot}. Accepter ?"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = extra.warning,
                                         modifier = Modifier.padding(10.dp)
@@ -177,7 +287,11 @@ fun ReservationsScreen(
                             }
 
                             if (res.notes.isNotBlank()) {
-                                Text("Nota: ${res.notes}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                Text(
+                                    tr("Note: ${res.notes}", "Nota: ${res.notes}", "Note : ${res.notes}"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.mutedText
+                                )
                             }
 
                             HorizontalDivider()
@@ -194,7 +308,11 @@ fun ReservationsScreen(
                                             modifier = Modifier.weight(1f).height(48.dp),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("Aceitar ${res.proposedTimeSlot}", color = Color.White, maxLines = 1)
+                                            Text(
+                                                tr("Accept ${res.proposedTimeSlot}", "Aceitar ${res.proposedTimeSlot}", "Accepter ${res.proposedTimeSlot}"),
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                     if (canCancel) {
@@ -203,7 +321,7 @@ fun ReservationsScreen(
                                             modifier = Modifier.weight(1f).height(48.dp),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("Cancelar")
+                                            Text(tr("Cancel", "Cancelar", "Annuler"))
                                         }
                                     }
                                 }

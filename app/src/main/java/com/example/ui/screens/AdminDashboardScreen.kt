@@ -56,6 +56,7 @@ import com.example.data.repository.AppRole
 import com.example.data.repository.CloudUserProfile
 import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun AdminDashboardScreen(
@@ -76,8 +77,15 @@ fun AdminDashboardScreen(
 ) {
     val extra = LocalPitaquiColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val rolesTabLabel = stringResource(R.string.admin_tab_roles)
-    val tabs = listOf("Visão Geral", "Aprovações", rolesTabLabel, "Avaliações", "Subscrições", "Pagamentos", "Auditoria")
+    val tabs = listOf(
+        tr("Overview", "Visão Geral", "Vue d'ensemble"),
+        tr("Approvals", "Aprovações", "Approbations"),
+        tr("Users & Roles", "Utilizadores & Perfis", "Utilisateurs & Rôles"),
+        tr("Reviews", "Avaliações", "Avis"),
+        tr("Plans", "Subscrições", "Abonnements"),
+        tr("Payments", "Pagamentos", "Paiements"),
+        tr("Audit", "Auditoria", "Audit")
+    )
     var editingPlan by remember { mutableStateOf<SubscriptionConfigEntity?>(null) }
 
     val pendingCount = restaurants.count { !it.isApproved }
@@ -93,11 +101,11 @@ fun AdminDashboardScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
             }
             Column {
-                Text("Super Admin Dashboard", style = MaterialTheme.typography.titleLarge)
-                Text("Perfil activo: ${activeRole.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(tr("Super Admin Dashboard", "Painel Super Admin", "Tableau de bord Admin"), style = MaterialTheme.typography.titleLarge)
+                Text(tr("Active role: ${activeRole.label}", "Perfil activo: ${activeRole.label}", "Rôle actif : ${activeRole.label}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -131,16 +139,16 @@ fun AdminDashboardScreen(
                 0 -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiCard("Restaurantes", "${restaurants.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            KpiCard("Pendentes", "$pendingCount", extra.warningSoft, extra.warning, Modifier.weight(1f))
+                            KpiCard(tr("Restaurants", "Restaurantes", "Restaurants"), "${restaurants.size}", extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                            KpiCard(tr("Pending", "Pendentes", "En attente"), "$pendingCount", extra.warningSoft, extra.warning, Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiCard("Reservas", "${reservations.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
-                            KpiCard("Avaliações", "${reviews.size}", extra.successSoft, extra.success, Modifier.weight(1f))
+                            KpiCard(tr("Bookings", "Reservas", "Réservations"), "${reservations.size}", extra.infoSoft, extra.info, Modifier.weight(1f))
+                            KpiCard(tr("Reviews", "Avaliações", "Avis"), "${reviews.size}", extra.successSoft, extra.success, Modifier.weight(1f))
                         }
                         Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Províncias & Expansão Nacional", style = MaterialTheme.typography.titleSmall)
+                                Text(tr("Regions & Expansion", "Províncias & Expansão", "Régions & Expansion"), style = MaterialTheme.typography.titleSmall)
                                 LuandaLocations.provinces.forEach { p ->
                                     Text("• $p", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
                                 }
@@ -166,9 +174,9 @@ fun AdminDashboardScreen(
                                 ) {
                                     Text(
                                         when {
-                                            !rest.isApproved -> "Pendente"
-                                            rest.isSuspended -> "Suspenso"
-                                            else -> "Activo"
+                                            !rest.isApproved -> tr("Pending", "Pendente", "En attente")
+                                            rest.isSuspended -> tr("Suspended", "Suspenso", "Suspendu")
+                                            else -> tr("Active", "Activo", "Actif")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = when {
@@ -183,11 +191,11 @@ fun AdminDashboardScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 if (!rest.isApproved) {
                                     Button(onClick = { onApproveRestaurant(rest) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                                        Text("Aprovar & Publicar", color = Color.White)
+                                        Text(tr("Approve & Publish", "Aprovar & Publicar", "Approuver & Publier"), color = Color.White)
                                     }
                                 } else {
                                     OutlinedButton(onClick = { onToggleSuspendRestaurant(rest) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                                        Text(if (rest.isSuspended) "Reactivar" else "Suspender")
+                                        Text(if (rest.isSuspended) tr("Reactivate", "Reactivar", "Réactiver") else tr("Suspend", "Suspender", "Suspendre"))
                                     }
                                 }
                             }
@@ -197,7 +205,11 @@ fun AdminDashboardScreen(
                 2 -> {
                     item {
                         Text(
-                            text = stringResource(R.string.admin_roles_hint),
+                            text = tr(
+                                "Assign global roles stored securely in Firestore. Only verified Admins can change roles.",
+                                "Atribua perfis globais guardados em segurança no Firestore. Apenas Admins podem alterar perfis.",
+                                "Attribuez les rôles globaux stockés de manière sécurisée. Seuls les admins peuvent modifier les rôles."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = extra.mutedText
                         )
@@ -210,7 +222,7 @@ fun AdminDashboardScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = stringResource(R.string.admin_no_users),
+                                    text = tr("No cloud users yet.", "Ainda sem utilizadores na nuvem.", "Aucun utilisateur cloud."),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extra.mutedText,
                                     modifier = Modifier.padding(14.dp)
@@ -230,7 +242,7 @@ fun AdminDashboardScreen(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(u.fullName.ifBlank { "Utilizador" }, style = MaterialTheme.typography.titleSmall)
+                                    Text(u.fullName.ifBlank { tr("User", "Utilizador", "Utilisateur") }, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         "${u.email.ifBlank { uid }} • ${u.currency}",
                                         style = MaterialTheme.typography.bodySmall,
@@ -259,11 +271,11 @@ fun AdminDashboardScreen(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${rev.authorName} • ★ ${rev.overallRating}", style = MaterialTheme.typography.titleSmall)
-                                Text(if (rev.flagged) "Oculta" else "Visível", style = MaterialTheme.typography.labelSmall, color = if (rev.flagged) extra.danger else extra.success)
+                                Text(if (rev.flagged) tr("Hidden", "Oculta", "Masqué") else tr("Visible", "Visível", "Visible"), style = MaterialTheme.typography.labelSmall, color = if (rev.flagged) extra.danger else extra.success)
                             }
                             Text(rev.comment, style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { onToggleFlagReview(rev) }, modifier = Modifier.height(48.dp)) {
-                                Text(if (rev.flagged) "Restaurar avaliação" else "Moderar / Ocultar")
+                                Text(if (rev.flagged) tr("Restore review", "Restaurar avaliação", "Restaurer l'avis") else tr("Moderate / Hide", "Moderar / Ocultar", "Modérer / Masquer"))
                             }
                         }
                     }
@@ -272,13 +284,13 @@ fun AdminDashboardScreen(
                     Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Plano ${plan.displayName}", style = MaterialTheme.typography.titleMedium)
-                                Text("${formatKz(plan.monthlyPriceKz)}/mês", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+                                Text(tr("Plan ${plan.displayName}", "Plano ${plan.displayName}", "Forfait ${plan.displayName}"), style = MaterialTheme.typography.titleMedium)
+                                Text("${formatKz(plan.monthlyPriceKz)}${tr("/mo", "/mês", "/mois")}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
                             }
                             Text(plan.summary, style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
-                            Text("Período de teste gratuito: ${plan.freeTrialDays} dias", style = MaterialTheme.typography.labelSmall, color = extra.success)
+                            Text(tr("Free trial: ${plan.freeTrialDays} days", "Teste gratuito: ${plan.freeTrialDays} dias", "Essai gratuit : ${plan.freeTrialDays} jours"), style = MaterialTheme.typography.labelSmall, color = extra.success)
                             OutlinedButton(onClick = { editingPlan = plan }, modifier = Modifier.height(48.dp)) {
-                                Text("Configurar preço / teste")
+                                Text(tr("Configure price / trial", "Configurar preço / teste", "Configurer prix / essai"))
                             }
                         }
                     }
@@ -286,12 +298,23 @@ fun AdminDashboardScreen(
                 5 -> item {
                     Surface(color = extra.warningSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Prontidão de Pagamentos (Angola)", style = MaterialTheme.typography.titleMedium, color = extra.warning)
+                            Text(tr("Global Payments Readiness", "Prontidão de Pagamentos", "Préparation des paiements"), style = MaterialTheme.typography.titleMedium, color = extra.warning)
                             Text(
-                                "Nenhum pagamento real é simulado nesta versão. A arquitectura está preparada para integração server-side segura com:",
+                                tr(
+                                    "Payments are verified directly by restaurants via reference proof with server-ready webhook architecture for:",
+                                    "Os pagamentos são verificados directamente pelos restaurantes com referência de comprovativo, pronto para webhooks seguros:",
+                                    "Les paiements sont vérifiés directement par les restaurants avec référence, prêt pour l'intégration sécurisée :"
+                                ),
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            Text("• Multicaixa Express (webhook validado no servidor)\n• Referências de pagamento bancário (AOA)\n• Transferências bancárias corporativas (B2B)\n• Reserva de mesa sem pré-pagamento obrigatório", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                tr(
+                                    "• Mobile / Multicaixa Express\n• Bank transfers & references\n• Corporate B2B invoicing\n• Pay on delivery / pickup",
+                                    "• Multicaixa Express\n• Referências bancárias\n• Transferências corporativas (B2B)\n• Pagamento na entrega / levantamento",
+                                    "• Paiement mobile / Express\n• Virements et références bancaires\n• Facturation entreprise (B2B)\n• Paiement à la livraison"
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }
@@ -318,11 +341,11 @@ fun AdminDashboardScreen(
 
         AlertDialog(
             onDismissRequest = { editingPlan = null },
-            title = { Text("Configurar Plano ${plan.displayName}") },
+            title = { Text(tr("Configure Plan ${plan.displayName}", "Configurar Plano ${plan.displayName}", "Configurer le forfait ${plan.displayName}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("Preço mensal (Kz)") }, singleLine = true)
-                    OutlinedTextField(value = trialText, onValueChange = { trialText = it }, label = { Text("Dias de teste gratuito") }, singleLine = true)
+                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text(tr("Monthly price", "Preço mensal", "Prix mensuel")) }, singleLine = true)
+                    OutlinedTextField(value = trialText, onValueChange = { trialText = it }, label = { Text(tr("Free trial days", "Dias de teste gratuito", "Jours d'essai gratuit")) }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -334,9 +357,9 @@ fun AdminDashboardScreen(
                         )
                     )
                     editingPlan = null
-                }) { Text("Guardar", color = Color.White) }
+                }) { Text(tr("Save", "Guardar", "Enregistrer"), color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { editingPlan = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { editingPlan = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
         )
     }
 }

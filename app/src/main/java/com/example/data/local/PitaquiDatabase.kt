@@ -28,7 +28,7 @@ import com.example.data.model.SubscriptionConfigEntity
         AuditLogEntity::class,
         SubscriptionConfigEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class PitaquiDatabase : RoomDatabase() {

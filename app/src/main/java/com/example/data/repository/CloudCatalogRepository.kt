@@ -63,6 +63,17 @@ data class CloudRestaurant(
     val capacity: Long = 40L,
     val subscriptionPlan: String = SubscriptionPlan.PROFESSIONAL.name,
     val viewsCount: Long = 0L,
+    val storefrontTheme: String = "CLASSIC",
+    val tagline: String = "",
+    val announcement: String = "",
+    val brandColorHex: String = "#FF6B2C",
+    val acceptsDelivery: Boolean = true,
+    val acceptsPickup: Boolean = true,
+    val deliveryFeeKz: Long = 0L,
+    val minOrderKz: Long = 0L,
+    val etaMinutes: Long = 30L,
+    val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
+    val paymentAccountHint: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -96,7 +107,19 @@ data class CloudRestaurant(
         capacity = capacity.toInt().coerceAtLeast(1),
         subscriptionPlan = subscriptionPlan,
         viewsCount = viewsCount.toInt(),
-        isDemo = false
+        isDemo = false,
+        ownerUid = ownerUid,
+        storefrontTheme = storefrontTheme,
+        tagline = tagline,
+        announcement = announcement,
+        brandColorHex = brandColorHex,
+        acceptsDelivery = acceptsDelivery,
+        acceptsPickup = acceptsPickup,
+        deliveryFeeKz = deliveryFeeKz.toInt().coerceAtLeast(0),
+        minOrderKz = minOrderKz.toInt().coerceAtLeast(0),
+        etaMinutes = etaMinutes.toInt().coerceIn(5, 240),
+        paymentMethodsCsv = paymentMethodsCsv,
+        paymentAccountHint = paymentAccountHint
     )
 }
 
@@ -380,6 +403,17 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "capacity" to entity.capacity.coerceIn(1, 2000),
                 "subscriptionPlan" to entity.subscriptionPlan.take(40),
                 "viewsCount" to 0,
+                "storefrontTheme" to entity.storefrontTheme,
+                "tagline" to entity.tagline.trim().take(140),
+                "announcement" to entity.announcement.trim().take(200),
+                "brandColorHex" to entity.brandColorHex.take(7).ifBlank { "#FF6B2C" },
+                "acceptsDelivery" to entity.acceptsDelivery,
+                "acceptsPickup" to entity.acceptsPickup,
+                "deliveryFeeKz" to entity.deliveryFeeKz.coerceIn(0, 500000),
+                "minOrderKz" to entity.minOrderKz.coerceIn(0, 5000000),
+                "etaMinutes" to entity.etaMinutes.coerceIn(5, 240),
+                "paymentMethodsCsv" to entity.paymentMethodsCsv.take(120),
+                "paymentAccountHint" to entity.paymentAccountHint.trim().take(160),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -389,6 +423,42 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateStorefront(entity: RestaurantEntity): Result<Unit> {
+        val path = "restaurants/rest_${entity.id}"
+        return try {
+            requireUid()
+            val safeHex = if (Regex("^#[0-9A-Fa-f]{6}$").matches(entity.brandColorHex.trim())) {
+                entity.brandColorHex.trim().uppercase()
+            } else {
+                "#FF6B2C"
+            }
+            db.document(path).update(
+                mapOf(
+                    "storefrontTheme" to entity.storefrontTheme,
+                    "tagline" to entity.tagline.trim().take(140),
+                    "announcement" to entity.announcement.trim().take(200),
+                    "brandColorHex" to safeHex,
+                    "imageKey" to entity.imageKey.take(300),
+                    "acceptsDelivery" to entity.acceptsDelivery,
+                    "acceptsPickup" to entity.acceptsPickup,
+                    "deliveryFeeKz" to entity.deliveryFeeKz.coerceIn(0, 500000),
+                    "minOrderKz" to entity.minOrderKz.coerceIn(0, 5000000),
+                    "etaMinutes" to entity.etaMinutes.coerceIn(5, 240),
+                    "paymentMethodsCsv" to entity.paymentMethodsCsv.take(120),
+                    "paymentAccountHint" to entity.paymentAccountHint.trim().take(160),
+                    "open" to entity.isOpen,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

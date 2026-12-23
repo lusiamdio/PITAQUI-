@@ -54,8 +54,11 @@ import com.example.data.model.MenuItemEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantEntity
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.AppLanguage
 import com.example.util.LocalAppCurrency
+import com.example.util.LocalAppLanguage
 import com.example.util.formatCurrencyAmount
+import com.example.util.tr
 
 @DrawableRes
 fun resolveFoodDrawable(imageKey: String): Int = when (imageKey) {
@@ -122,7 +125,11 @@ fun AvailabilityBadge(availability: DailyDishAvailability, modifier: Modifier = 
         shape = RoundedCornerShape(99.dp)
     ) {
         Text(
-            text = availability.label,
+            text = when (availability) {
+                DailyDishAvailability.AVAILABLE -> tr("Available today", "Disponível hoje", "Disponible")
+                DailyDishAvailability.LOW_STOCK -> tr("Low stock", "Últimas unidades", "Stock limité")
+                DailyDishAvailability.SOLD_OUT -> tr("Sold out", "Esgotado", "Épuisé")
+            },
             style = MaterialTheme.typography.labelSmall,
             color = fg,
             fontWeight = FontWeight.Bold,
@@ -148,7 +155,15 @@ fun ReservationStatusBadge(status: ReservationStatus, modifier: Modifier = Modif
         shape = RoundedCornerShape(99.dp)
     ) {
         Text(
-            text = status.label,
+            text = when (status) {
+                ReservationStatus.PENDING -> tr("Pending", "Pendente", "En attente")
+                ReservationStatus.CONFIRMED -> tr("Confirmed", "Confirmada", "Confirmée")
+                ReservationStatus.PROPOSED_CHANGE -> tr("Time change proposed", "Aguardando alteração", "Changement proposé")
+                ReservationStatus.CHECKED_IN -> tr("Checked in", "Em check-in", "Enregistrée")
+                ReservationStatus.COMPLETED -> tr("Completed", "Concluída", "Terminée")
+                ReservationStatus.CANCELLED -> tr("Cancelled", "Cancelada", "Annulée")
+                ReservationStatus.NO_SHOW -> tr("No show", "Não compareceu", "Absent")
+            },
             style = MaterialTheme.typography.labelSmall,
             color = fg,
             fontWeight = FontWeight.Bold,
@@ -212,7 +227,7 @@ fun RestaurantCard(
                             shape = RoundedCornerShape(99.dp)
                         ) {
                             Text(
-                                text = if (restaurant.isOpen) "Aberto" else "Fechado",
+                                text = if (restaurant.isOpen) tr("Open", "Aberto", "Ouvert") else tr("Closed", "Fechado", "Fermé"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -224,7 +239,7 @@ fun RestaurantCard(
                                 shape = RoundedCornerShape(99.dp)
                             ) {
                                 Text(
-                                    text = "Patrocinado",
+                                    text = tr("Sponsored", "Patrocinado", "Sponsorisé"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -242,7 +257,11 @@ fun RestaurantCard(
                         ) {
                             Icon(
                                 imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Remover dos favoritos" else "Guardar nos favoritos",
+                                contentDescription = if (isFavorite) {
+                                    tr("Remove from favorites", "Remover dos favoritos", "Retirer des favoris")
+                                } else {
+                                    tr("Save to favorites", "Guardar nos favoritos", "Ajouter aux favoris")
+                                },
                                 tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color(0xFF171717),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -344,7 +363,7 @@ fun RestaurantCard(
                     }
                 }
                 Text(
-                    text = "Faixa média: ${restaurant.priceBand}",
+                    text = "${tr("Avg. price:", "Faixa média:", "Prix moyen :")} ${restaurant.priceBand}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -364,7 +383,7 @@ fun RestaurantCard(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, extra.cardBorder)
                         ) {
-                            Text("Ver restaurante", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("View", "Ver restaurante", "Voir"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = onReserveClick,
@@ -375,7 +394,7 @@ fun RestaurantCard(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Text("Reservar", color = Color.White, maxLines = 1)
+                            Text(tr("Reserve", "Reservar", "Réserver"), color = Color.White, maxLines = 1)
                         }
                     }
                 }
@@ -449,7 +468,11 @@ fun DailyDishHorizontalCard(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (availability == DailyDishAvailability.SOLD_OUT) "Indisponível" else "${dish.dailyStock} un.",
+                        text = if (availability == DailyDishAvailability.SOLD_OUT) {
+                            tr("Sold out", "Indisponível", "Épuisé")
+                        } else {
+                            "${dish.dailyStock} ${tr("left", "un.", "rest.")}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = extra.mutedText
                     )
@@ -528,6 +551,51 @@ fun EmptyStateView(
                 modifier = Modifier.height(48.dp)
             ) {
                 Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+fun LanguageSwitchPill(
+    onSelectLanguage: (AppLanguage) -> Unit,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val active = LocalAppLanguage.current
+    val bg = if (darkSurface) Color.Black.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant
+    Surface(
+        modifier = modifier,
+        color = bg,
+        shape = RoundedCornerShape(99.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppLanguage.entries.forEach { lang ->
+                val selected = active == lang
+                Surface(
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    shape = RoundedCornerShape(99.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onSelectLanguage(lang) }
+                        .testTag("lang_pill_${lang.code}")
+                ) {
+                    Text(
+                        text = lang.shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = when {
+                            selected -> Color.White
+                            darkSurface -> Color.White.copy(alpha = 0.85f)
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }

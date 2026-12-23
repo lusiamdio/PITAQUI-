@@ -40,6 +40,7 @@ import com.example.data.model.CorporateRequestEntity
 import com.example.data.model.RestaurantEntity
 import com.example.ui.components.formatKz
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.tr
 
 @Composable
 fun CorporatePortalScreen(
@@ -49,17 +50,24 @@ fun CorporatePortalScreen(
     onBack: () -> Unit
 ) {
     val extra = LocalPitaquiColors.current
-    val services = listOf("Refeições colectivas", "Catering", "Evento empresarial", "Almoço de equipa")
+    val services = listOf(
+        tr("Corporate meals", "Refeições colectivas", "Repas d'entreprise"),
+        tr("Catering", "Catering", "Traiteur"),
+        tr("Corporate event", "Evento empresarial", "Événement d'entreprise"),
+        tr("Team lunch", "Almoço de equipa", "Déjeuner d'équipe")
+    )
     var company by remember { mutableStateOf("") }
     var contact by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("+244 ") }
+    var phone by remember { mutableStateOf("") }
     var serviceType by remember { mutableStateOf(services.first()) }
     var headcount by remember { mutableStateOf("30") }
     var budget by remember { mutableStateOf("180000") }
-    var date by remember { mutableStateOf("Próxima Sexta-feira") }
+    val defaultDate = tr("Next Friday", "Próxima Sexta-feira", "Vendredi prochain")
+    var date by remember { mutableStateOf(defaultDate) }
     var details by remember { mutableStateOf("") }
     val partners = remember(restaurants) { restaurants.filter { it.isApproved } }
-    var selectedPartner by remember(partners) { mutableStateOf(partners.firstOrNull()?.name ?: "A definir") }
+    val defaultPartner = tr("To be defined", "A definir", "À définir")
+    var selectedPartner by remember(partners) { mutableStateOf(partners.firstOrNull()?.name ?: defaultPartner) }
 
     Column(
         modifier = Modifier
@@ -72,11 +80,11 @@ fun CorporatePortalScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Voltar", "Retour"))
             }
             Column {
                 Text("PITAQUI Corporate", style = MaterialTheme.typography.titleLarge)
-                Text("Soluções B2B para Empresas em Angola", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                Text(tr("Global B2B dining solutions", "Soluções B2B para Empresas", "Solutions B2B pour entreprises"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
             }
         }
 
@@ -87,49 +95,57 @@ fun CorporatePortalScreen(
             item {
                 Surface(color = extra.orangeSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Solicitar proposta corporativa", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Receba propostas de restaurantes parceiros para catering, almoços diários de equipa e eventos empresariais.", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                        Text(tr("Request corporate quote", "Solicitar proposta corporativa", "Demander un devis entreprise"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            tr(
+                                "Receive proposals from partner restaurants for catering, daily team lunches, and corporate events.",
+                                "Receba propostas de restaurantes parceiros para catering, almoços diários de equipa e eventos empresariais.",
+                                "Recevez des propositions de restaurants partenaires pour traiteur, déjeuners d'équipe et événements."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
                     }
                 }
             }
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text("Nome da empresa") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text("Pessoa de contacto") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telefone (+244)") }, modifier = Modifier.fillMaxWidth())
-                    Text("Tipo de serviço", style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text(tr("Company name", "Nome da empresa", "Nom de l'entreprise")) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text(tr("Contact person", "Pessoa de contacto", "Contact")) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr("Phone", "Telefone", "Téléphone")) }, modifier = Modifier.fillMaxWidth())
+                    Text(tr("Service type", "Tipo de serviço", "Type de service"), style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(services) { s ->
                             FilterChip(selected = serviceType == s, onClick = { serviceType = s }, label = { Text(s) })
                         }
                     }
-                    Text("Restaurante parceiro", style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Partner restaurant", "Restaurante parceiro", "Restaurant partenaire"), style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(partners) { r ->
                             FilterChip(selected = selectedPartner == r.name, onClick = { selectedPartner = r.name }, label = { Text(r.name) })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(value = headcount, onValueChange = { headcount = it }, label = { Text("Nº pessoas") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = budget, onValueChange = { budget = it }, label = { Text("Orçamento (Kz)") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = headcount, onValueChange = { headcount = it }, label = { Text(tr("Headcount", "Nº pessoas", "Participants")) }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = budget, onValueChange = { budget = it }, label = { Text(tr("Budget", "Orçamento", "Budget")) }, modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Data pretendida") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("Detalhes / requisitos alimentares") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(tr("Preferred date", "Data pretendida", "Date souhaitée")) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text(tr("Details / dietary needs", "Detalhes / requisitos alimentares", "Détails / régime alimentaire")) }, modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = {
                             if (company.isNotBlank()) {
                                 onSubmitRequest(
                                     CorporateRequestEntity(
                                         companyName = company.trim(),
-                                        contactName = contact.ifBlank { "Equipa B2B" },
+                                        contactName = contact.ifBlank { "B2B Team" },
                                         phone = phone,
                                         serviceType = serviceType,
                                         restaurantName = selectedPartner,
                                         headcount = headcount.toIntOrNull() ?: 20,
                                         budgetKz = budget.toIntOrNull() ?: 100000,
                                         preferredDate = date,
-                                        details = details.ifBlank { "Solicitação de proposta padrão." }
+                                        details = details.ifBlank { "Standard quote request." }
                                     )
                                 )
                                 company = ""; contact = ""; details = ""
@@ -138,13 +154,13 @@ fun CorporatePortalScreen(
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Enviar Solicitação B2B", color = Color.White)
+                        Text(tr("Send B2B Request", "Enviar Solicitação B2B", "Envoyer la demande B2B"), color = Color.White)
                     }
                 }
             }
 
             item {
-                Text("Histórico de Pedidos (${requests.size})", style = MaterialTheme.typography.titleLarge)
+                Text(tr("Request History (${requests.size})", "Histórico de Pedidos (${requests.size})", "Historique (${requests.size})"), style = MaterialTheme.typography.titleLarge)
             }
 
             items(requests, key = { it.id }) { req ->
@@ -157,7 +173,7 @@ fun CorporatePortalScreen(
                             }
                         }
                         Text("${req.serviceType} • ${req.restaurantName}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
-                        Text("${req.headcount} pessoas • ${formatKz(req.budgetKz)} • ${req.preferredDate}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("${req.headcount} ${tr("guests", "pessoas", "pers.")} • ${formatKz(req.budgetKz)} • ${req.preferredDate}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

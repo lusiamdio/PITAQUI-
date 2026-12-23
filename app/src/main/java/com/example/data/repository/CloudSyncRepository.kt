@@ -54,6 +54,7 @@ data class CloudReservation(
     val userId: String = "",
     val code: String = "",
     val restaurantId: Long = 0L,
+    val restaurantOwnerUid: String = "",
     val restaurantName: String = "",
     val guestName: String = "",
     val guestPhone: String = "",
@@ -93,13 +94,27 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         auth.currentUser?.uid
             ?: throw IllegalStateException("Inicie sessão com Google para sincronizar na nuvem.")
 
-    suspend fun ensureUserProfile(): Result<CloudUserProfile> = profileSyncMutex.withLock {
+    suspend fun ensureUserProfile(
+        preferredDisplayName: String = "",
+        preferredPhone: String = "",
+        preferredLocation: String = "",
+        preferBusinessRole: Boolean = false,
+        acceptConsent: Boolean = false
+    ): Result<CloudUserProfile> = profileSyncMutex.withLock {
         val user = auth.currentUser ?: return@withLock Result.failure(IllegalStateException("Não autenticado"))
         val uid = user.uid
         val path = "users/$uid"
-        val displayName = user.displayName?.trim().orEmpty().ifBlank { "Cliente PITAQUI" }.take(100)
+        val displayName = preferredDisplayName.trim()
+            .ifBlank { user.displayName?.trim().orEmpty() }
+            .ifBlank { "Cliente PITAQUI" }
+            .take(100)
         val email = (user.email ?: "").take(160)
-        val phone = user.phoneNumber?.trim().orEmpty().take(32)
+        val phone = preferredPhone.trim()
+            .ifBlank { user.phoneNumber?.trim().orEmpty() }
+            .take(32)
+        val location = preferredLocation.trim()
+            .ifBlank { "Definir localização" }
+            .take(100)
         val bootstrapAdmin = isBootstrapAdmin()
         try {
             val docRef = db.collection("users").document(uid)
@@ -112,20 +127,49 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                         CloudUserProfile::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
-                    val role = if (bootstrapAdmin) AppRole.ADMIN.name else (existing?.role ?: AppRole.CONSUMER.name)
-                    (existing ?: CloudUserProfile(id = uid, userId = uid)).copy(role = role)
+                    val existingRole = existing?.role ?: AppRole.CONSUMER.name
+                    val shouldUpgradeToBusiness =
+                        preferBusinessRole && existingRole == AppRole.CONSUMER.name
+                    val nextName = preferredDisplayName.trim().take(100)
+                    val nextPhone = preferredPhone.trim().take(32)
+                    val nextLoc = preferredLocation.trim().take(100)
+                    val updates = mutableMapOf<String, Any>()
+                    if (nextName.isNotBlank() && nextName != existing?.fullName) updates["fullName"] = nextName
+                    if (nextPhone.isNotBlank() && nextPhone != existing?.phone) updates["phone"] = nextPhone
+                    if (nextLoc.isNotBlank() && nextLoc != existing?.preferredLocation) updates["preferredLocation"] = nextLoc
+                    if (acceptConsent && existing?.apdConsentAt == null) updates["apdConsentAt"] = FieldValue.serverTimestamp()
+                    if (shouldUpgradeToBusiness) updates["role"] = AppRole.BUSINESS.name
+                    if (updates.isNotEmpty()) {
+                        updates["updatedAt"] = FieldValue.serverTimestamp()
+                        tx.update(docRef, updates)
+                    }
+                    val finalRole = when {
+                        bootstrapAdmin -> AppRole.ADMIN.name
+                        shouldUpgradeToBusiness -> AppRole.BUSINESS.name
+                        else -> existingRole
+                    }
+                    (existing ?: CloudUserProfile(id = uid, userId = uid)).copy(
+                        fullName = if (nextName.isNotBlank()) nextName else (existing?.fullName ?: displayName),
+                        phone = if (nextPhone.isNotBlank()) nextPhone else (existing?.phone ?: phone),
+                        preferredLocation = if (nextLoc.isNotBlank()) nextLoc else (existing?.preferredLocation ?: location),
+                        role = finalRole
+                    )
                 } else {
-                    val payload = mapOf(
+                    val targetRole = if (preferBusinessRole) AppRole.BUSINESS.name else AppRole.CONSUMER.name
+                    val payload = mutableMapOf<String, Any>(
                         "userId" to uid,
                         "fullName" to displayName,
                         "email" to email,
                         "phone" to phone,
-                        "preferredLocation" to "Definir localização",
+                        "preferredLocation" to location,
                         "culinaryPreferences" to "",
-                        "role" to AppRole.CONSUMER.name,
+                        "role" to targetRole,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
+                    if (acceptConsent) {
+                        payload["apdConsentAt"] = FieldValue.serverTimestamp()
+                    }
                     tx.set(docRef, payload)
                     CloudUserProfile(
                         id = uid,
@@ -133,7 +177,8 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                         fullName = displayName,
                         email = email,
                         phone = phone,
-                        role = if (bootstrapAdmin) AppRole.ADMIN.name else AppRole.CONSUMER.name
+                        preferredLocation = location,
+                        role = if (bootstrapAdmin) AppRole.ADMIN.name else targetRole
                     )
                 }
             }.await()
@@ -145,6 +190,22 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                 handleFirestoreError(e, OperationType.WRITE, path)
             }
             Result.failure(e)
+        }
+    }
+
+    suspend fun upgradeToBusinessPartner(
+        displayName: String = "",
+        phone: String = "",
+        preferredLocation: String = ""
+    ): Result<AppRole> = ensureUserProfile(
+        preferredDisplayName = displayName,
+        preferredPhone = phone,
+        preferredLocation = preferredLocation,
+        preferBusinessRole = true,
+        acceptConsent = true
+    ).map { profile ->
+        AppRole.fromRaw(profile.role).let { role ->
+            if (isBootstrapAdmin()) AppRole.ADMIN else role
         }
     }
 
@@ -174,6 +235,56 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    fun observeRestaurantReservations(ownerUid: String): Flow<List<CloudReservation>> = flow {
+        if (ownerUid.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "reservations"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("restaurantOwnerUid", ownerUid)
+                .snapshots()
+                .map { snap -> snap.toObjects(CloudReservation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun updateCloudReservationStatus(
+        reservationId: String,
+        newStatus: ReservationStatus,
+        proposedTimeSlot: String? = null
+    ): Result<Unit> {
+        val path = "reservations/$reservationId"
+        return try {
+            requireUserId()
+            val updates = mutableMapOf<String, Any>(
+                "status" to newStatus.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (proposedTimeSlot != null) {
+                updates["proposedTimeSlot"] = proposedTimeSlot.take(16)
+            }
+            if (newStatus == ReservationStatus.CONFIRMED && proposedTimeSlot != null) {
+                updates["timeSlot"] = proposedTimeSlot.take(16)
+            }
+            db.document(path).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun syncReservationCreate(res: ReservationEntity): Result<String> {
         val path = "reservations"
         return try {
@@ -185,6 +296,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                 "userId" to uid,
                 "code" to res.code,
                 "restaurantId" to res.restaurantId,
+                "restaurantOwnerUid" to res.restaurantOwnerUid.take(128),
                 "restaurantName" to res.restaurantName,
                 "guestName" to res.guestName.take(100),
                 "guestPhone" to cleanPhone.take(32),
