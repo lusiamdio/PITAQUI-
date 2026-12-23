@@ -70,12 +70,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.outlined.ThumbUp
 import com.example.data.model.CartItem
+import com.example.data.model.DishReviewEntity
 import com.example.data.model.FulfillmentType
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.PaymentMethod
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.ReservationEntity
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
@@ -83,8 +89,12 @@ import com.example.data.model.UserProfile
 import com.example.data.model.parseHexColor
 import com.example.location.DeviceCoordinates
 import com.example.ui.components.AvailabilityBadge
+import com.example.ui.components.BestTimeBadge
+import com.example.ui.components.DishReviewBottomSheet
+import com.example.ui.components.EngagementStatPillRow
 import com.example.ui.components.OrderCheckoutSheet
 import com.example.ui.components.StorefrontHeroBanner
+import com.example.ui.components.TouristFriendlyChip
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
 import com.example.ui.layout.AdaptiveCardRow
@@ -99,7 +109,11 @@ fun RestaurantDetailScreen(
     menuItems: List<MenuItemEntity>,
     promotions: List<PromotionEntity>,
     reviews: List<ReviewEntity>,
+    dishReviews: List<DishReviewEntity> = emptyList(),
     isFavorite: Boolean,
+    isLiked: Boolean = false,
+    likedDishIds: Set<Long> = emptySet(),
+    recommendedDishIds: Set<Long> = emptySet(),
     profile: UserProfile,
     cartItems: Map<Long, CartItem>,
     cartBelongsToThisRestaurant: Boolean,
@@ -107,6 +121,12 @@ fun RestaurantDetailScreen(
     onBack: () -> Unit,
     onRecordedView: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleLike: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onToggleDishLike: (Long) -> Unit = {},
+    onToggleDishRecommend: (Long) -> Unit = {},
+    onShareDish: (MenuItemEntity) -> Unit = {},
+    onSubmitDishReview: (MenuItemEntity, Int, String, Boolean, String) -> Unit = { _, _, _, _, _ -> },
     onAddToCart: (MenuItemEntity) -> Unit,
     onRemoveFromCart: (Long) -> Unit,
     onPlaceOrder: (
@@ -138,6 +158,7 @@ fun RestaurantDetailScreen(
     var showReserveSheet by remember { mutableStateOf(autoOpenReserveSheet) }
     var showCheckoutSheet by remember { mutableStateOf(false) }
     var showReviewSheet by remember { mutableStateOf(false) }
+    var reviewTargetDish by remember { mutableStateOf<MenuItemEntity?>(null) }
     var selectedMenuCat by remember { mutableStateOf("Todos") }
 
     val activeCartList = remember(cartItems, cartBelongsToThisRestaurant) {
@@ -153,6 +174,7 @@ fun RestaurantDetailScreen(
     val restMenu = remember(menuItems, restaurant.id) { menuItems.filter { it.restaurantId == restaurant.id } }
     val restPromos = remember(promotions, restaurant.id) { promotions.filter { it.restaurantId == restaurant.id && it.active } }
     val restReviews = remember(reviews, restaurant.id) { reviews.filter { it.restaurantId == restaurant.id && !it.flagged } }
+    val dishReviewsByDish = remember(dishReviews) { dishReviews.groupBy { it.dishId } }
     val menuCategories = remember(restMenu) { listOf("Todos") + restMenu.map { it.category }.distinct() }
     val visibleMenu = remember(restMenu, selectedMenuCat) {
         if (selectedMenuCat == "Todos") restMenu else restMenu.filter { it.category == selectedMenuCat }
@@ -258,6 +280,115 @@ fun RestaurantDetailScreen(
                             )
                         }
                     }
+
+                    // Engagement Bar: Like, Share, Best Time to Visit
+                    val bestTimeWindow = RankingEngine.computeBestTimeWindowLabel(restaurant, restReviews)
+                    val langs = RankingEngine.spokenLanguagesList(restaurant)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EngagementStatPillRow(
+                                    viewsCount = restaurant.viewsCount,
+                                    likesCount = restaurant.likesCount,
+                                    sharesCount = restaurant.sharesCount,
+                                    commentsCount = restReviews.size
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    OutlinedButton(
+                                        onClick = onToggleLike,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(48.dp).testTag("detail_like_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                            contentDescription = tr("Like", "Gostar", "Aimer"),
+                                            tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(tr("Like", "Gosto", "J'aime"))
+                                    }
+                                    OutlinedButton(
+                                        onClick = onShare,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(48.dp).testTag("detail_share_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Share, contentDescription = tr("Share", "Partilhar", "Partager"), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BestTimeBadge(label = bestTimeWindow)
+                                if (restaurant.isTouristFriendly || langs.size > 1) {
+                                    TouristFriendlyChip(languages = langs)
+                                }
+                            }
+                        }
+                    }
+
+                    // Tourist Essentials Card (shown when Tourist Mode active or venue is tourist-friendly)
+                    if (profile.isTouristMode || restaurant.isTouristFriendly) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = extra.infoSoft,
+                            border = BorderStroke(1.dp, extra.info.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().testTag("tourist_essentials_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Filled.Translate, contentDescription = null, tint = extra.info, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        tr("Tourist Guide Tips", "Guia para Turistas", "Conseils aux touristes"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = extra.info,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    tr(
+                                        "Languages spoken: ${langs.joinToString(", ")}",
+                                        "Idiomas falados: ${langs.joinToString(", ")}",
+                                        "Langues parlées : ${langs.joinToString(", ")}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    tr(
+                                        "Best time to visit: $bestTimeWindow (based on guest visits & reviews)",
+                                        "Melhor horário para visitar: $bestTimeWindow (baseado em visitas e avaliações)",
+                                        "Meilleur moment : $bestTimeWindow (selon les visites et avis)"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    tr(
+                                        "Accepted payments: ${restaurant.paymentMethodsCsv.replace("_", " ").replace(",", " • ")}",
+                                        "Pagamentos aceites: ${restaurant.paymentMethodsCsv.replace("_", " ").replace(",", " • ")}",
+                                        "Paiements acceptés : ${restaurant.paymentMethodsCsv.replace("_", " ").replace(",", " • ")}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -331,6 +462,13 @@ fun RestaurantDetailScreen(
                         item = item,
                         qty = qty,
                         storefrontAccent = storefrontAccent,
+                        isLiked = item.id in likedDishIds,
+                        isRecommended = item.id in recommendedDishIds,
+                        reviewCount = maxOf(item.reviewCount, dishReviewsByDish[item.id]?.size ?: 0),
+                        onToggleLike = { onToggleDishLike(item.id) },
+                        onToggleRecommend = { onToggleDishRecommend(item.id) },
+                        onShare = { onShareDish(item) },
+                        onOpenReviews = { reviewTargetDish = item },
                         onAddToCart = onAddToCart,
                         onRemoveFromCart = onRemoveFromCart,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -349,6 +487,13 @@ fun RestaurantDetailScreen(
                             item = item,
                             qty = qty,
                             storefrontAccent = storefrontAccent,
+                            isLiked = item.id in likedDishIds,
+                            isRecommended = item.id in recommendedDishIds,
+                            reviewCount = maxOf(item.reviewCount, dishReviewsByDish[item.id]?.size ?: 0),
+                            onToggleLike = { onToggleDishLike(item.id) },
+                            onToggleRecommend = { onToggleDishRecommend(item.id) },
+                            onShare = { onShareDish(item) },
+                            onOpenReviews = { reviewTargetDish = item },
                             onAddToCart = onAddToCart,
                             onRemoveFromCart = onRemoveFromCart
                         )
@@ -497,6 +642,17 @@ fun RestaurantDetailScreen(
             onSubmit = { f, s, a, v, comment ->
                 onSubmitReview(f, s, a, v, comment)
                 showReviewSheet = false
+            }
+        )
+    }
+
+    reviewTargetDish?.let { target ->
+        DishReviewBottomSheet(
+            dish = target,
+            existingReviews = dishReviewsByDish[target.id].orEmpty(),
+            onDismiss = { reviewTargetDish = null },
+            onSubmitReview = { rating, comment, recommended, slot ->
+                onSubmitDishReview(target, rating, comment, recommended, slot)
             }
         )
     }
@@ -675,6 +831,13 @@ private fun DetailMenuItemCard(
     item: MenuItemEntity,
     qty: Int,
     storefrontAccent: Color,
+    isLiked: Boolean = false,
+    isRecommended: Boolean = false,
+    reviewCount: Int = 0,
+    onToggleLike: () -> Unit = {},
+    onToggleRecommend: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onOpenReviews: () -> Unit = {},
     onAddToCart: (MenuItemEntity) -> Unit,
     onRemoveFromCart: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -686,77 +849,127 @@ private fun DetailMenuItemCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, extra.cardBorder)
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Image(
-                painter = painterResource(resolveFoodDrawable(item.imageKey)),
-                contentDescription = item.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(86.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(item.category, style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                    if (item.isDailyDish) {
-                        AvailabilityBadge(item.computedAvailability())
+        Column {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(resolveFoodDrawable(item.imageKey)),
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(86.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(item.category, style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                        if (item.isDailyDish) {
+                            AvailabilityBadge(item.computedAvailability())
+                        }
                     }
-                }
-                Text(item.name, style = MaterialTheme.typography.titleSmall)
-                Text(item.description, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
-                if (item.ingredients.isNotBlank()) {
-                    Text(tr("Ingredients: ${item.ingredients}", "Ingredientes: ${item.ingredients}", "Ingrédients : ${item.ingredients}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                }
-                if (item.allergens.isNotBlank()) {
-                    Text(tr("Allergens: ${item.allergens}", "Alergénios: ${item.allergens}", "Allergènes : ${item.allergens}"), style = MaterialTheme.typography.labelSmall, color = extra.danger)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        formatKz(item.priceKz),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = storefrontAccent,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    if (item.isAvailable && !item.isExpired) {
-                        if (qty == 0) {
-                            Surface(
-                                color = storefrontAccent.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { onAddToCart(item) },
-                                    modifier = Modifier.testTag("add_cart_${item.id}")
+                    Text(item.name, style = MaterialTheme.typography.titleSmall)
+                    Text(item.description, style = MaterialTheme.typography.bodySmall, color = extra.mutedText, maxLines = 2)
+                    if (item.ingredients.isNotBlank()) {
+                        Text(tr("Ingredients: ${item.ingredients}", "Ingredientes: ${item.ingredients}", "Ingrédients : ${item.ingredients}"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    }
+                    if (item.allergens.isNotBlank()) {
+                        Text(tr("Allergens: ${item.allergens}", "Alergénios: ${item.allergens}", "Allergènes : ${item.allergens}"), style = MaterialTheme.typography.labelSmall, color = extra.danger)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            formatKz(item.priceKz),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = storefrontAccent,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (item.isAvailable && !item.isExpired) {
+                            if (qty == 0) {
+                                Surface(
+                                    color = storefrontAccent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = tr("Add to order", "Adicionar ao pedido", "Ajouter"),
-                                        tint = storefrontAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    IconButton(
+                                        onClick = { onAddToCart(item) },
+                                        modifier = Modifier.testTag("add_cart_${item.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            contentDescription = tr("Add to order", "Adicionar ao pedido", "Ajouter"),
+                                            tint = storefrontAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                            }
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onRemoveFromCart(item.id) }) {
-                                    Icon(Icons.Filled.Remove, contentDescription = tr("Remove one", "Remover um", "Retirer"), modifier = Modifier.size(18.dp))
-                                }
-                                Text("$qty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
-                                IconButton(onClick = { onAddToCart(item) }) {
-                                    Icon(Icons.Filled.Add, contentDescription = tr("Add one", "Adicionar um", "Ajouter"), tint = storefrontAccent, modifier = Modifier.size(18.dp))
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { onRemoveFromCart(item.id) }) {
+                                        Icon(Icons.Filled.Remove, contentDescription = tr("Remove one", "Remover um", "Retirer"), modifier = Modifier.size(18.dp))
+                                    }
+                                    Text("$qty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                                    IconButton(onClick = { onAddToCart(item) }) {
+                                        Icon(Icons.Filled.Add, contentDescription = tr("Add one", "Adicionar um", "Ajouter"), tint = storefrontAccent, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+            }
+            HorizontalDivider(color = extra.cardBorder)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onToggleLike) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = tr("Like dish", "Gostar", "Aimer"),
+                            tint = if (isLiked) MaterialTheme.colorScheme.primary else extra.mutedText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text("${item.likesCount}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    IconButton(onClick = onToggleRecommend) {
+                        Icon(
+                            imageVector = if (isRecommended) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                            contentDescription = tr("Recommend", "Recomendar", "Recommander"),
+                            tint = if (isRecommended) extra.success else extra.mutedText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text("${item.recommendationsCount}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenReviews) {
+                        Icon(
+                            Icons.Outlined.RateReview,
+                            contentDescription = tr("Review dish", "Avaliar prato", "Noter le plat"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text("$reviewCount", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = tr("Share dish", "Partilhar", "Partager"),
+                            tint = extra.mutedText,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }

@@ -30,6 +30,7 @@ class UserPreferences(private val context: Context) {
         val CURRENCY = stringPreferencesKey("currency_code")
         val LANGUAGE = stringPreferencesKey("app_language")
         val CONSENT_ACCEPTED = booleanPreferencesKey("consent_accepted")
+        val TOURIST_MODE = booleanPreferencesKey("tourist_mode")
     }
 
     val profileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -48,7 +49,8 @@ class UserPreferences(private val context: Context) {
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             currency = prefs[Keys.CURRENCY] ?: "AOA",
             language = prefs[Keys.LANGUAGE] ?: "",
-            consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false
+            consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false,
+            isTouristMode = prefs[Keys.TOURIST_MODE] ?: false
         )
     }
 
@@ -113,6 +115,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setConsentAccepted(accepted: Boolean) {
         context.dataStore.edit { it[Keys.CONSENT_ACCEPTED] = accepted }
+    }
+
+    suspend fun setTouristMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.TOURIST_MODE] = enabled }
     }
 
     suspend fun deleteAccount() {

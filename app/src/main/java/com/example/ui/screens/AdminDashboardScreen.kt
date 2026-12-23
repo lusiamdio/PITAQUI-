@@ -49,13 +49,20 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AdminRole
 import com.example.data.model.AuditLogEntity
+import com.example.data.model.DocumentsReviewStatus
 import com.example.data.model.LuandaLocations
+import com.example.data.model.PayoutRequest
+import com.example.data.model.PayoutStatus
 import com.example.data.model.ReservationEntity
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
 import com.example.data.model.SubscriptionConfigEntity
+import com.example.data.model.decodePartnerDocs
+import com.example.data.model.isStorefrontComplianceReady
 import com.example.data.repository.AppRole
 import com.example.data.repository.CloudUserProfile
+import com.example.ui.components.DocumentsStatusBadge
+import com.example.ui.components.PayoutStatusBadge
 import com.example.ui.components.formatKz
 import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
@@ -70,9 +77,12 @@ fun AdminDashboardScreen(
     subscriptionConfigs: List<SubscriptionConfigEntity>,
     auditLogs: List<AuditLogEntity>,
     cloudUsers: List<CloudUserProfile>,
+    payoutRequests: List<PayoutRequest> = emptyList(),
     onChangeRole: (AdminRole) -> Unit,
     onUpdateUserRole: (String, AppRole) -> Unit,
     onApproveRestaurant: (RestaurantEntity) -> Unit,
+    onRequestRestaurantChanges: (RestaurantEntity, String) -> Unit = { _, _ -> },
+    onAdminUpdatePayout: (PayoutRequest, PayoutStatus, String, String) -> Unit = { _, _, _, _ -> },
     onToggleSuspendRestaurant: (RestaurantEntity) -> Unit,
     onToggleFlagReview: (ReviewEntity) -> Unit,
     onUpdateSubscription: (SubscriptionConfigEntity) -> Unit,
@@ -84,6 +94,7 @@ fun AdminDashboardScreen(
     val tabs = listOf(
         tr("Overview", "Visão Geral", "Vue d'ensemble"),
         tr("Approvals", "Aprovações", "Approbations"),
+        tr("Payouts", "Pagamentos Solicitados", "Versements"),
         tr("Users & Roles", "Utilizadores & Perfis", "Utilisateurs & Rôles"),
         tr("Reviews", "Avaliações", "Avis"),
         tr("Plans", "Subscrições", "Abonnements"),
@@ -91,8 +102,11 @@ fun AdminDashboardScreen(
         tr("Audit", "Auditoria", "Audit")
     )
     var editingPlan by remember { mutableStateOf<SubscriptionConfigEntity?>(null) }
+    var changesTargetRest by remember { mutableStateOf<RestaurantEntity?>(null) }
+    var payoutActionTarget by remember { mutableStateOf<Pair<PayoutRequest, PayoutStatus>?>(null) }
 
     val pendingCount = restaurants.count { !it.isApproved }
+    val pendingPayoutCount = payoutRequests.count { it.status == PayoutStatus.PENDING }
 
     Box(
         modifier = Modifier
@@ -135,9 +149,12 @@ fun AdminDashboardScreen(
 
         ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
             tabs.forEachIndexed { idx, label ->
-                Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = {
-                    Text(if (idx == 1 && pendingCount > 0) "$label ($pendingCount)" else label)
-                })
+                val text = when {
+                    idx == 1 && pendingCount > 0 -> "$label ($pendingCount)"
+                    idx == 2 && pendingPayoutCount > 0 -> "$label ($pendingPayoutCount)"
+                    else -> label
+                }
+                Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(text) })
             }
         }
 
@@ -176,6 +193,9 @@ fun AdminDashboardScreen(
                     }
                 }
                 1 -> items(restaurants, key = { it.id }) { rest ->
+                    val docs = decodePartnerDocs(rest.submittedDocsJson)
+                    val docStatus = DocumentsReviewStatus.fromRaw(rest.documentsStatus)
+                    val compliant = isStorefrontComplianceReady(rest)
                     Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -207,10 +227,51 @@ fun AdminDashboardScreen(
                                     )
                                 }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DocumentsStatusBadge(docStatus)
+                                Text(
+                                    text = if (rest.contractAccepted) {
+                                        tr("Contract v${rest.contractVersion.ifBlank { "2026.1" }} ✓", "Contrato v${rest.contractVersion.ifBlank { "2026.1" }} ✓", "Contrat v${rest.contractVersion.ifBlank { "2026.1" }} ✓")
+                                    } else {
+                                        tr("Contract missing", "Contrato em falta", "Contrat manquant")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (rest.contractAccepted) extra.success else extra.danger,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${docs.size}/5 docs",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (docs.size >= 5) extra.success else extra.warning,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (docs.isNotEmpty()) {
+                                docs.forEach { d ->
+                                    Text("• ${d.type.name.replace("_", " ")}: ${d.fileName}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                }
+                            }
+                            if (rest.adminReviewNote.isNotBlank()) {
+                                Text(
+                                    "${tr("Note", "Nota", "Note")}: ${rest.adminReviewNote}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.warning
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 if (!rest.isApproved) {
-                                    Button(onClick = { onApproveRestaurant(rest) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                                        Text(tr("Approve & Publish", "Aprovar & Publicar", "Approuver & Publier"), color = Color.White)
+                                    Button(
+                                        onClick = { onApproveRestaurant(rest) },
+                                        enabled = compliant,
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        Text(tr("Approve & Publish", "Aprovar & Publicar", "Approuver"), color = Color.White, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { changesTargetRest = rest },
+                                        modifier = Modifier.weight(0.85f).height(48.dp)
+                                    ) {
+                                        Text(tr("Request Changes", "Pedir Ajustes", "Corriger"), maxLines = 1)
                                     }
                                 } else {
                                     OutlinedButton(onClick = { onToggleSuspendRestaurant(rest) }, modifier = Modifier.weight(1f).height(48.dp)) {
@@ -218,10 +279,74 @@ fun AdminDashboardScreen(
                                     }
                                 }
                             }
+                            if (!rest.isApproved && !compliant) {
+                                Text(
+                                    tr(
+                                        "Approval locked until partner accepts contract and uploads all 5 required documents.",
+                                        "Aprovação bloqueada até o parceiro aceitar o contrato e enviar os 5 documentos obrigatórios.",
+                                        "Validation bloquée jusqu'à signature du contrat et envoi des 5 documents."
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.danger
+                                )
+                            }
                         }
                     }
                 }
                 2 -> {
+                    if (payoutRequests.isEmpty()) {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    tr("No payout requests yet.", "Ainda sem pedidos de pagamento.", "Aucune demande de versement."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.mutedText,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(payoutRequests, key = { "adm_pay_${it.id}" }) { p ->
+                            Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(p.restaurantName.ifBlank { "Restaurant #${p.restaurantId}" }, style = MaterialTheme.typography.titleSmall)
+                                            Text("${p.method.name.replace("_", " ")} • ${p.accountHint}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                        }
+                                        PayoutStatusBadge(p.status)
+                                    }
+                                    Text(formatKz(p.amountKz), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+                                    if (p.notes.isNotBlank()) {
+                                        Text("${tr("Partner note", "Nota do parceiro", "Note partenaire")}: ${p.notes}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (p.payoutReference.isNotBlank()) {
+                                        Text("${tr("Reference", "Referência", "Référence")}: ${p.payoutReference}", style = MaterialTheme.typography.labelSmall, color = extra.success)
+                                    }
+                                    if (p.status == PayoutStatus.PENDING || p.status == PayoutStatus.APPROVED) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            if (p.status == PayoutStatus.PENDING) {
+                                                Button(
+                                                    onClick = { payoutActionTarget = p to PayoutStatus.APPROVED },
+                                                    modifier = Modifier.weight(1f).height(48.dp)
+                                                ) { Text(tr("Approve", "Aprovar", "Approuver"), color = Color.White, maxLines = 1) }
+                                            }
+                                            Button(
+                                                onClick = { payoutActionTarget = p to PayoutStatus.PAID },
+                                                modifier = Modifier.weight(1f).height(48.dp)
+                                            ) { Text(tr("Mark Paid", "Marcar Pago", "Payé"), color = Color.White, maxLines = 1) }
+                                            OutlinedButton(
+                                                onClick = { payoutActionTarget = p to PayoutStatus.REJECTED },
+                                                modifier = Modifier.weight(0.9f).height(48.dp)
+                                            ) { Text(tr("Reject", "Rejeitar", "Rejeter"), maxLines = 1) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                3 -> {
                     item {
                         Text(
                             text = tr(
@@ -285,7 +410,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                3 -> items(reviews, key = { it.id }) { rev ->
+                4 -> items(reviews, key = { it.id }) { rev ->
                     Card(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -299,7 +424,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                4 -> items(subscriptionConfigs, key = { it.planKey }) { plan ->
+                5 -> items(subscriptionConfigs, key = { it.planKey }) { plan ->
                     Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -314,7 +439,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                5 -> item {
+                6 -> item {
                     Surface(color = extra.warningSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(tr("Global Payments Readiness", "Prontidão de Pagamentos", "Préparation des paiements"), style = MaterialTheme.typography.titleMedium, color = extra.warning)
@@ -337,7 +462,7 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                6 -> items(auditLogs, key = { it.id }) { log ->
+                7 -> items(auditLogs, key = { it.id }) { log ->
                     Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -380,6 +505,75 @@ fun AdminDashboardScreen(
                 }) { Text(tr("Save", "Guardar", "Enregistrer"), color = Color.White) }
             },
             dismissButton = { TextButton(onClick = { editingPlan = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
+        )
+    }
+
+    changesTargetRest?.let { rest ->
+        var note by remember(rest) { mutableStateOf(rest.adminReviewNote) }
+        AlertDialog(
+            onDismissRequest = { changesTargetRest = null },
+            title = { Text(tr("Request Document Changes", "Solicitar Ajustes Documentais", "Demander des corrections")) },
+            text = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(tr("Reason / instructions for partner", "Motivo / instruções para o parceiro", "Motif / instructions")) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onRequestRestaurantChanges(rest, note)
+                    changesTargetRest = null
+                }) { Text(tr("Send Feedback", "Enviar", "Envoyer"), color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { changesTargetRest = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
+        )
+    }
+
+    payoutActionTarget?.let { (payout, targetStatus) ->
+        var refText by remember(payout, targetStatus) { mutableStateOf(payout.payoutReference) }
+        var noteText by remember(payout, targetStatus) { mutableStateOf(payout.adminNote) }
+        AlertDialog(
+            onDismissRequest = { payoutActionTarget = null },
+            title = {
+                Text(
+                    when (targetStatus) {
+                        PayoutStatus.APPROVED -> tr("Approve Payout", "Aprovar Pagamento", "Approuver le versement")
+                        PayoutStatus.PAID -> tr("Mark Payout as Paid", "Confirmar Pagamento Efectuado", "Marquer comme payé")
+                        else -> tr("Reject Payout", "Rejeitar Pedido", "Rejeter la demande")
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${payout.restaurantName} • ${formatKz(payout.amountKz)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    if (targetStatus == PayoutStatus.PAID) {
+                        OutlinedTextField(
+                            value = refText,
+                            onValueChange = { refText = it },
+                            label = { Text(tr("Transfer reference", "Referência bancária", "Référence de virement")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = { Text(tr("Admin note (optional)", "Nota Admin (opcional)", "Note Admin (optionnel)")) },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onAdminUpdatePayout(payout, targetStatus, refText.trim(), noteText.trim())
+                    payoutActionTarget = null
+                }) { Text(tr("Confirm", "Confirmar", "Confirmer"), color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { payoutActionTarget = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
         )
     }
 }

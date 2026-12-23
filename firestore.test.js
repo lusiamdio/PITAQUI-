@@ -278,10 +278,31 @@ test("Shared catalog enforces public approved reads, BUSINESS writes, and ADMIN 
     guest.collection("restaurants").where("approved", "==", true).where("suspended", "==", false).get()
   );
 
-  // Admin approves restaurant; now guest can read it
+  // Admin cannot approve a restaurant before contract & documents are submitted
+  await assertFails(
+    admin.collection("restaurants").doc("rest_101").update({
+      approved: true,
+      updatedAt: new Date(Date.now() - 450),
+    })
+  );
+
+  // Partner accepts contract & submits required compliance documents
+  await assertSucceeds(
+    biz.collection("restaurants").doc("rest_101").update({
+      contractAccepted: true,
+      contractVersion: "2026.1",
+      contractAcceptedAtMs: Date.now() - 1000,
+      submittedDocsJson: JSON.stringify([{ type: "BUSINESS_LICENSE", fileName: "alvara.pdf", uri: "content://doc/1" }]),
+      documentsStatus: "PENDING_REVIEW",
+      updatedAt: new Date(Date.now() - 420),
+    })
+  );
+
+  // Admin approves restaurant now that contract & docs exist; guest can read it
   await assertSucceeds(
     admin.collection("restaurants").doc("rest_101").update({
       approved: true,
+      documentsStatus: "VERIFIED",
       updatedAt: new Date(Date.now() - 400),
     })
   );
@@ -527,4 +548,277 @@ test("Restaurant partner self-onboarding allows CONSUMER->BUSINESS only and keep
   await assertSucceeds(partner.collection("restaurants").doc("rest_303").get());
   await assertFails(stranger.collection("restaurants").doc("rest_303").get());
 });
+
+test("Hardened rules reject partial coords, backward payment regression, and terminal reservation reopening by owner", async () => {
+  const customer = testEnv.authenticatedContext("cust_h").firestore();
+  const biz = testEnv.authenticatedContext("biz_h").firestore();
+  const admin = testEnv
+    .authenticatedContext("admin_h", { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    biz.collection("users").doc("biz_h").set({
+      userId: "biz_h",
+      fullName: "Owner H",
+      language: "fr",
+      role: "CONSUMER",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("users").doc("biz_h").update({
+      role: "BUSINESS",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    biz.collection("restaurants").doc("rest_404").set({
+      numericId: 404,
+      ownerUid: "biz_h",
+      name: "Atelier Luanda",
+      category: "Restaurantes",
+      open: true,
+      sponsored: false,
+      approved: false,
+      suspended: false,
+      capacity: 30,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Reject order with mismatched restaurantOwnerUid when restaurant doc exists
+  const orderBase = {
+    userId: "cust_h",
+    orderCode: "ORD-4040",
+    restaurantId: 404,
+    restaurantOwnerUid: "biz_h",
+    restaurantName: "Atelier Luanda",
+    customerName: "Ana",
+    customerPhone: "+244 923 444 555",
+    fulfillmentType: "DELIVERY",
+    deliveryAddress: "Miramar",
+    itemsSummary: "1x Calulu",
+    itemCount: 1,
+    subtotalKz: 5000,
+    deliveryFeeKz: 500,
+    totalKz: 5500,
+    paymentMethod: "MULTICAIXA_EXPRESS",
+    paymentStatus: "PENDING",
+    orderStatus: "PLACED",
+    etaMinutes: 25,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await assertFails(
+    customer.collection("orders").doc("ord_spoof").set({
+      ...orderBase,
+      restaurantOwnerUid: "evil_uid",
+    })
+  );
+  // Reject partial coordinate pair
+  await assertFails(
+    customer.collection("orders").doc("ord_half_coord").set({
+      ...orderBase,
+      deliveryLat: -8.82,
+    })
+  );
+  // Valid order succeeds, forward dispatch & payment confirmation succeed
+  await assertSucceeds(customer.collection("orders").doc("ord_404").set(orderBase));
+  await assertSucceeds(
+    biz.collection("orders").doc("ord_404").update({
+      paymentStatus: "PAID",
+      orderStatus: "OUT_FOR_DELIVERY",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  // Reject backward payment regression PAID -> PENDING and backward order status OUT_FOR_DELIVERY -> PLACED
+  await assertFails(
+    biz.collection("orders").doc("ord_404").update({
+      paymentStatus: "PENDING",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    biz.collection("orders").doc("ord_404").update({
+      orderStatus: "PLACED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Terminal reservation lock applies to restaurant owner too
+  await assertSucceeds(
+    customer.collection("reservations").doc("res_404").set({
+      userId: "cust_h",
+      code: "PTQ-4040",
+      restaurantId: 404,
+      restaurantOwnerUid: "biz_h",
+      restaurantName: "Atelier Luanda",
+      guestName: "Ana",
+      guestPhone: "+244 923 444 555",
+      dateLabel: "Hoje",
+      timeSlot: "19:30",
+      partySize: 2,
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    biz.collection("reservations").doc("res_404").update({
+      status: "COMPLETED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    biz.collection("reservations").doc("res_404").update({
+      status: "CONFIRMED",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
+test("Rankings engagement counters, dish reviews, and payout requests enforce strict access rules", async () => {
+  const diner = testEnv.authenticatedContext("diner_r").firestore();
+  const biz = testEnv.authenticatedContext("biz_r").firestore();
+  const stranger = testEnv.authenticatedContext("stranger_r").firestore();
+  const admin = testEnv
+    .authenticatedContext("admin_r", { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    biz.collection("users").doc("biz_r").set({
+      userId: "biz_r",
+      fullName: "Chef Rank",
+      role: "CONSUMER",
+      touristMode: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("users").doc("biz_r").update({
+      role: "BUSINESS",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    biz.collection("restaurants").doc("rest_505").set({
+      numericId: 505,
+      ownerUid: "biz_r",
+      name: "Marisqueira Atlântico",
+      category: "Peixe e Marisco",
+      open: true,
+      sponsored: false,
+      approved: false,
+      suspended: false,
+      capacity: 40,
+      touristFriendly: true,
+      languagesSpokenCsv: "EN,PT,FR",
+      contractAccepted: true,
+      contractVersion: "2026.1",
+      contractAcceptedAtMs: Date.now() - 1000,
+      submittedDocsJson: JSON.stringify([{ type: "BUSINESS_LICENSE", fileName: "doc.pdf", uri: "content://doc/505" }]),
+      documentsStatus: "PENDING_REVIEW",
+      viewsCount: 10,
+      likesCount: 2,
+      sharesCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("restaurants").doc("rest_505").update({
+      approved: true,
+      documentsStatus: "VERIFIED",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Diner can increment likes by +1, NOT by +100
+  await assertSucceeds(
+    diner.collection("restaurants").doc("rest_505").update({
+      likesCount: 3,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(
+    diner.collection("restaurants").doc("rest_505").update({
+      likesCount: 103,
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+
+  // Diner can post a dish review with recommendation and best time slot
+  await assertSucceeds(
+    diner.collection("dish_reviews").doc("drev_1").set({
+      userId: "diner_r",
+      dishId: 77,
+      restaurantId: 505,
+      authorName: "Claire",
+      rating: 5,
+      comment: "Best grilled sea bass in town!",
+      recommended: true,
+      bestTimeSlot: "SUNSET",
+      createdAt: now,
+    })
+  );
+
+  // Payout request lifecycle: owner creates PENDING, cannot self-approve; stranger blocked; admin marks APPROVED -> PAID
+  await assertFails(
+    biz.collection("payout_requests").doc("pay_bad").set({
+      restaurantId: 505,
+      restaurantOwnerUid: "biz_r",
+      restaurantName: "Marisqueira Atlântico",
+      amountKz: 25000,
+      method: "BANK_TRANSFER",
+      accountHint: "AO06000600001234567890123",
+      status: "PAID",
+      requestedByUid: "biz_r",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    biz.collection("payout_requests").doc("pay_1").set({
+      restaurantId: 505,
+      restaurantOwnerUid: "biz_r",
+      restaurantName: "Marisqueira Atlântico",
+      amountKz: 25000,
+      method: "BANK_TRANSFER",
+      accountHint: "AO06000600001234567890123",
+      status: "PENDING",
+      requestedByUid: "biz_r",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(stranger.collection("payout_requests").doc("pay_1").get());
+  await assertFails(
+    biz.collection("payout_requests").doc("pay_1").update({
+      status: "APPROVED",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertSucceeds(
+    admin.collection("payout_requests").doc("pay_1").update({
+      status: "APPROVED",
+      reviewedByUid: "admin_r",
+      adminNote: "Verified against paid orders.",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertSucceeds(
+    admin.collection("payout_requests").doc("pay_1").update({
+      status: "PAID",
+      payoutReference: "TRF-2026-0091",
+      reviewedByUid: "admin_r",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
 

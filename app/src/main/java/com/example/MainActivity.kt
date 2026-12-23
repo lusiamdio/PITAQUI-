@@ -128,7 +128,13 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val promotions by viewModel.promotions.collectAsStateWithLifecycle()
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
+    val dishReviews by viewModel.dishReviews.collectAsStateWithLifecycle()
+    val restaurantPayouts by viewModel.restaurantPayouts.collectAsStateWithLifecycle()
+    val allPayoutsForAdmin by viewModel.allPayoutsForAdmin.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val likedRestaurantIds by viewModel.likedRestaurantIds.collectAsStateWithLifecycle()
+    val likedDishIds by viewModel.likedDishIds.collectAsStateWithLifecycle()
+    val recommendedDishIds by viewModel.recommendedDishIds.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val corporateRequests by viewModel.corporateRequests.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
@@ -438,11 +444,13 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             restaurants = restaurants,
                             menuItems = menuItems,
                             promotions = promotions,
+                            reviews = reviews,
                             favoriteIds = favoriteIds,
                             unreadNotifications = unreadCount,
                             profile = profile,
                             onSelectLocation = { viewModel.setLocation(it) },
                             onGpsLocationFound = { viewModel.updateDeviceCoordinates(it) },
+                            onToggleTouristMode = { viewModel.setTouristMode(it) },
                             onSearchClick = { navController.navigate(PitaquiRoutes.DISCOVER) },
                             onCategoryClick = { cat ->
                                 viewModel.setSelectedCategory(cat)
@@ -470,6 +478,8 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             restaurants = restaurants,
                             menuItems = menuItems,
                             promotions = promotions,
+                            reviews = reviews,
+                            isTouristMode = profile.isTouristMode,
                             favoriteIds = favoriteIds,
                             searchQuery = searchQuery,
                             selectedCategory = selectedCategory,
@@ -491,9 +501,19 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                         DailyDishScreen(
                             menuItems = menuItems,
                             restaurants = restaurants,
+                            dishReviews = dishReviews,
+                            likedDishIds = likedDishIds,
+                            recommendedDishIds = recommendedDishIds,
+                            isTouristMode = profile.isTouristMode,
                             compareDishIds = compareDishIds,
                             onToggleCompare = { viewModel.toggleCompareDish(it) },
                             onClearCompare = { viewModel.clearCompareDishes() },
+                            onToggleDishLike = { viewModel.toggleDishLike(it) },
+                            onToggleDishRecommend = { viewModel.toggleDishRecommend(it) },
+                            onShareDish = { viewModel.shareDish(it) },
+                            onSubmitDishReview = { dish, rating, comment, rec, slot ->
+                                viewModel.submitDishReview(dish, rating, comment, rec, slot)
+                            },
                             onRestaurantClick = { id ->
                                 autoOpenReserveSheet = false
                                 navController.navigate(PitaquiRoutes.restaurantDetail(id))
@@ -546,6 +566,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             },
                             onToggleNotificationPrefs = { r, d, p -> viewModel.setNotificationPrefs(r, d, p) },
                             onToggleDarkMode = { viewModel.setDarkMode(it) },
+                            onToggleTouristMode = { viewModel.setTouristMode(it) },
                             onSelectCurrency = { viewModel.setCurrency(it) },
                             onSelectLanguage = { viewModel.setLanguage(it) },
                             onDeleteAccount = {
@@ -596,7 +617,11 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 menuItems = menuItems,
                                 promotions = promotions,
                                 reviews = reviews,
+                                dishReviews = dishReviews,
                                 isFavorite = rest.id in favoriteIds,
+                                isLiked = rest.id in likedRestaurantIds,
+                                likedDishIds = likedDishIds,
+                                recommendedDishIds = recommendedDishIds,
                                 profile = profile,
                                 cartItems = cartItems,
                                 cartBelongsToThisRestaurant = cartRestaurantId == rest.id,
@@ -604,6 +629,14 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 onBack = { navController.popBackStack() },
                                 onRecordedView = { viewModel.recordRestaurantView(rest.id) },
                                 onToggleFavorite = { viewModel.toggleFavorite(rest.id) },
+                                onToggleLike = { viewModel.toggleRestaurantLike(rest.id) },
+                                onShare = { viewModel.shareRestaurant(rest) },
+                                onToggleDishLike = { viewModel.toggleDishLike(it) },
+                                onToggleDishRecommend = { viewModel.toggleDishRecommend(it) },
+                                onShareDish = { viewModel.shareDish(it) },
+                                onSubmitDishReview = { dish, rating, comment, rec, slot ->
+                                    viewModel.submitDishReview(dish, rating, comment, rec, slot)
+                                },
                                 onAddToCart = { dish -> viewModel.addToCart(rest.id, dish) },
                                 onRemoveFromCart = { dishId -> viewModel.removeFromCart(dishId) },
                                 onPlaceOrder = { name, phone, fulfillment, address, coords, method, ref, notes ->
@@ -665,6 +698,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 reservations = reservations,
                                 incomingReservations = incomingReservations,
                                 restaurantOrders = restaurantOrders,
+                                restaurantPayouts = restaurantPayouts,
                                 promotions = promotions,
                                 currentCloudUid = currentCloudUid,
                                 selectedDishPhotoUri = selectedDishPhotoUri,
@@ -684,6 +718,22 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                     navController.navigate(PitaquiRoutes.RESTAURANT_ONBOARDING)
                                 },
                                 onSaveStorefront = { viewModel.updateStorefront(it) },
+                                onSubmitPartnerContract = { rest, docsJson ->
+                                    viewModel.submitPartnerContractAndDocuments(
+                                        restaurant = rest,
+                                        submittedDocsJson = docsJson
+                                    )
+                                },
+                                onRequestPayout = { rest, amount, method, account, notes, available ->
+                                    viewModel.requestPayout(
+                                        restaurant = rest,
+                                        amountKz = amount,
+                                        method = method,
+                                        accountHint = account,
+                                        notes = notes,
+                                        availableBalanceKz = available
+                                    )
+                                },
                                 onAdvanceOrderStatus = { order, st -> viewModel.advanceOrderStatus(order, st) },
                                 onConfirmOrderPayment = { order, st -> viewModel.confirmOrderPayment(order, st) },
                                 onDispatchCourier = { order, cName, cPhone, eta, coords, markOut ->
@@ -725,9 +775,16 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 subscriptionConfigs = subscriptionConfigs,
                                 auditLogs = auditLogs,
                                 cloudUsers = cloudUsers,
+                                payoutRequests = allPayoutsForAdmin,
                                 onChangeRole = { viewModel.setAdminRole(it) },
                                 onUpdateUserRole = { uid, role -> viewModel.updateUserRole(uid, role) },
                                 onApproveRestaurant = { viewModel.approveRestaurant(it) },
+                                onRequestRestaurantChanges = { rest, note ->
+                                    viewModel.requestRestaurantChanges(rest, note)
+                                },
+                                onAdminUpdatePayout = { payout, status, ref, note ->
+                                    viewModel.adminUpdatePayout(payout, status, ref, note)
+                                },
                                 onToggleSuspendRestaurant = { viewModel.toggleSuspendRestaurant(it) },
                                 onToggleFlagReview = { viewModel.toggleFlagReview(it) },
                                 onUpdateSubscription = { viewModel.updateSubscriptionConfig(it) },

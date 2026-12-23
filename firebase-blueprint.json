@@ -12,6 +12,8 @@
         "preferredLocation": { "type": "string" },
         "culinaryPreferences": { "type": "string" },
         "currency": { "type": "string", "enum": ["AOA", "USD", "EUR", "BRL", "GBP"] },
+        "language": { "type": "string", "enum": ["en", "pt", "fr"] },
+        "touristMode": { "type": "boolean" },
         "role": { "type": "string", "enum": ["CONSUMER", "BUSINESS", "CORPORATE", "ADMIN"] },
         "apdConsentAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -73,6 +75,18 @@
         "etaMinutes": { "type": "integer" },
         "paymentMethodsCsv": { "type": "string" },
         "paymentAccountHint": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "bestTimeToVisit": { "type": "string" },
+        "peakHoursCsv": { "type": "string" },
+        "touristFriendly": { "type": "boolean" },
+        "languagesSpokenCsv": { "type": "string" },
+        "contractAccepted": { "type": "boolean" },
+        "contractVersion": { "type": "string" },
+        "contractAcceptedAtMs": { "type": "integer" },
+        "documentsStatus": { "type": "string", "enum": ["MISSING", "PENDING_REVIEW", "VERIFIED", "CHANGES_REQUESTED"] },
+        "submittedDocsJson": { "type": "string" },
+        "adminReviewNote": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -102,6 +116,12 @@
         "autoSoldOut": { "type": "boolean" },
         "expired": { "type": "boolean" },
         "viewsCount": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "recommendationsCount": { "type": "integer" },
+        "reviewCount": { "type": "integer" },
+        "rating": { "type": "number" },
+        "touristFavorite": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -239,6 +259,43 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUid", "actorRole", "action", "target", "createdAt"]
+    },
+    "CloudDishReview": {
+      "title": "CloudDishReview",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dishId": { "type": "integer" },
+        "restaurantId": { "type": "integer" },
+        "authorName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "recommended": { "type": "boolean" },
+        "bestTimeSlot": { "type": "string", "enum": ["MORNING", "LUNCH", "SUNSET", "DINNER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dishId", "restaurantId", "authorName", "rating", "recommended", "bestTimeSlot", "createdAt"]
+    },
+    "CloudPayoutRequest": {
+      "title": "CloudPayoutRequest",
+      "type": "object",
+      "properties": {
+        "restaurantId": { "type": "integer" },
+        "restaurantOwnerUid": { "type": "string" },
+        "restaurantName": { "type": "string" },
+        "amountKz": { "type": "integer" },
+        "method": { "type": "string", "enum": ["BANK_TRANSFER", "MULTICAIXA_EXPRESS"] },
+        "accountHint": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "PAID", "REJECTED"] },
+        "payoutReference": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "requestedByUid": { "type": "string" },
+        "reviewedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restaurantId", "restaurantOwnerUid", "restaurantName", "amountKz", "method", "accountHint", "status", "requestedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -250,6 +307,8 @@
     "/reservations/{reservationId}": { "schema": { "$ref": "#/entities/CloudReservation" } },
     "/orders/{orderId}": { "schema": { "$ref": "#/entities/CloudOrder" } },
     "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/CloudReview" } },
+    "/dish_reviews/{reviewId}": { "schema": { "$ref": "#/entities/CloudDishReview" } },
+    "/payout_requests/{payoutId}": { "schema": { "$ref": "#/entities/CloudPayoutRequest" } },
     "/corporate_requests/{requestId}": { "schema": { "$ref": "#/entities/CloudCorporateRequest" } },
     "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/CloudAuditLog" } }
   }

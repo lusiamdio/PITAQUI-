@@ -68,22 +68,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.DocumentsReviewStatus
 import com.example.data.model.FoodOrder
 import com.example.data.model.MenuCategories
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.OrderStatus
+import com.example.data.model.PARTNER_CONTRACT_VERSION
 import com.example.data.model.PaymentStatus
+import com.example.data.model.PayoutMethod
+import com.example.data.model.PayoutRequest
+import com.example.data.model.PayoutStatus
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantCategories
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.StorefrontTheme
+import com.example.data.model.decodePartnerDocs
+import com.example.data.model.encodePartnerDocs
+import com.example.data.model.hasAllRequiredDocuments
 import com.example.data.model.parseHexColor
 import com.example.data.repository.CloudReservation
 import com.example.location.DeviceCoordinates
 import com.example.ui.components.AvailabilityBadge
+import com.example.ui.components.DocumentsStatusBadge
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.PartnerContractSection
+import com.example.ui.components.PayoutRequestDialog
+import com.example.ui.components.PayoutStatusBadge
 import com.example.ui.components.ReservationStatusBadge
 import com.example.ui.components.formatKz
 import com.example.ui.layout.LocalWindowSizeClass
@@ -97,6 +110,7 @@ fun BusinessPortalScreen(
     reservations: List<ReservationEntity>,
     incomingReservations: List<CloudReservation>,
     restaurantOrders: List<FoodOrder>,
+    restaurantPayouts: List<PayoutRequest> = emptyList(),
     promotions: List<PromotionEntity>,
     currentCloudUid: String,
     selectedDishPhotoUri: Uri?,
@@ -105,6 +119,8 @@ fun BusinessPortalScreen(
     onPreviewStorefront: (Long) -> Unit,
     onStartOnboarding: () -> Unit,
     onSaveStorefront: (RestaurantEntity) -> Unit,
+    onSubmitPartnerContract: (RestaurantEntity, String) -> Unit = { _, _ -> },
+    onRequestPayout: (RestaurantEntity, Int, PayoutMethod, String, String, Int) -> Unit = { _, _, _, _, _, _ -> },
     onAdvanceOrderStatus: (FoodOrder, OrderStatus) -> Unit,
     onConfirmOrderPayment: (FoodOrder, PaymentStatus) -> Unit,
     onDispatchCourier: (FoodOrder, String, String, Int, DeviceCoordinates?, Boolean) -> Unit,
@@ -135,6 +151,7 @@ fun BusinessPortalScreen(
         tr("Daily Dish", "Prato do Dia", "Plat du jour"),
         tr("Bookings", "Reservas", "Réservations"),
         tr("Promos", "Promoções", "Promotions"),
+        tr("Payouts & Contract", "Pagamentos & Contrato", "Versements & Contrat"),
         tr("Register", "Registar", "Inscrire")
     )
 
@@ -147,11 +164,15 @@ fun BusinessPortalScreen(
     val restOrders = remember(restaurantOrders, activeRestaurantId) {
         restaurantOrders.filter { activeRestaurantId == 0L || it.restaurantId == activeRestaurantId }
     }
+    val restPayouts = remember(restaurantPayouts, activeRestaurantId) {
+        restaurantPayouts.filter { activeRestaurantId == 0L || it.restaurantId == activeRestaurantId }
+    }
     val restPromos = remember(promotions, activeRestaurantId) { promotions.filter { it.restaurantId == activeRestaurantId } }
 
     var showAddDishDialog by remember { mutableStateOf(false) }
     var addAsDaily by remember { mutableStateOf(false) }
     var showAddPromoDialog by remember { mutableStateOf(false) }
+    var showPayoutDialog by remember { mutableStateOf(false) }
     var proposeDialogRes by remember { mutableStateOf<ReservationEntity?>(null) }
 
     Box(
@@ -191,7 +212,7 @@ fun BusinessPortalScreen(
         }
 
         // Storefront Command Header Card
-        if (activeRestaurant != null && selectedTab != 7) {
+        if (activeRestaurant != null && selectedTab != 8) {
             val activeAccent = parseHexColor(activeRestaurant.brandColorHex, MaterialTheme.colorScheme.primary)
             val activeTheme = StorefrontTheme.fromRaw(activeRestaurant.storefrontTheme)
             Surface(
@@ -242,7 +263,7 @@ fun BusinessPortalScreen(
         }
 
         // Restaurant selector chips
-        if (managed.size > 1 && selectedTab != 7) {
+        if (managed.size > 1 && selectedTab != 8) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -658,6 +679,129 @@ fun BusinessPortalScreen(
                     }
                 }
                 7 -> {
+                    if (activeRestaurant == null) {
+                        item {
+                            EmptyStateView(
+                                icon = { Icon(Icons.Filled.Payments, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                title = tr("No venue selected", "Nenhum espaço seleccionado", "Aucun lieu sélectionné"),
+                                subtitle = tr("Select or create a restaurant to request payouts and manage contract documents.", "Seleccione ou crie um restaurante para solicitar pagamentos e gerir o contrato.", "Sélectionnez ou créez un restaurant pour gérer vos versements et documents.")
+                            )
+                        }
+                    } else {
+                        val grossPaidKz = restOrders.filter { it.paymentStatus == PaymentStatus.PAID && it.orderStatus != OrderStatus.CANCELLED }.sumOf { it.totalKz }
+                        val reservedKz = restPayouts.filter { it.status != PayoutStatus.REJECTED }.sumOf { it.amountKz }
+                        val availableKz = RankingEngine.computeAvailablePayoutKz(restOrders, restPayouts)
+                        val docStatus = DocumentsReviewStatus.fromRaw(activeRestaurant.documentsStatus)
+
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    KpiCard(tr("Available Payout", "Saldo Disponível", "Solde disponible"), formatKz(availableKz), extra.successSoft, extra.success, Modifier.weight(1f))
+                                    KpiCard(tr("Paid Gross", "Bruto Pago", "Total payé"), formatKz(grossPaidKz), extra.infoSoft, extra.info, Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    KpiCard(tr("Reserved/Paid Out", "Reservado/Pago", "Réservé/Payé"), formatKz(reservedKz), extra.orangeSoft, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    KpiCard(tr("Requests", "Pedidos", "Demandes"), "${restPayouts.size}", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                }
+                                Button(
+                                    onClick = { showPayoutDialog = true },
+                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("request_payout_btn"),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(Icons.Filled.Payments, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(tr("Request Payout from Admin", "Solicitar Pagamento ao Admin", "Demander un versement"), color = Color.White)
+                                }
+                            }
+                        }
+
+                        if (restPayouts.isNotEmpty()) {
+                            item {
+                                Text(tr("Payout History", "Histórico de Pagamentos", "Historique des versements"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
+                            items(restPayouts, key = { "payout_${it.id}" }) { p ->
+                                Card(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, extra.cardBorder)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(formatKz(p.amountKz), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                            PayoutStatusBadge(p.status)
+                                        }
+                                        Text("${p.method.name.replace("_", " ")} • ${p.accountHint}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                        if (p.payoutReference.isNotBlank()) {
+                                            Text("${tr("Ref", "Ref", "Réf")}: ${p.payoutReference}", style = MaterialTheme.typography.labelSmall, color = extra.success)
+                                        }
+                                        if (p.adminNote.isNotBlank()) {
+                                            Text("${tr("Admin note", "Nota do Admin", "Note Admin")}: ${p.adminNote}", style = MaterialTheme.typography.labelSmall, color = extra.warning)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            var localAccepted by remember(activeRestaurant.id, activeRestaurant.contractAccepted) {
+                                mutableStateOf(activeRestaurant.contractAccepted)
+                            }
+                            var localDocs by remember(activeRestaurant.id, activeRestaurant.submittedDocsJson) {
+                                mutableStateOf(decodePartnerDocs(activeRestaurant.submittedDocsJson))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, extra.cardBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(tr("Contract & Compliance Status", "Estado do Contrato & Documentos", "Statut du contrat"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            DocumentsStatusBadge(docStatus)
+                                        }
+                                        if (activeRestaurant.contractVersion.isNotBlank()) {
+                                            Text("v${activeRestaurant.contractVersion}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                        }
+                                        if (activeRestaurant.adminReviewNote.isNotBlank()) {
+                                            Text(
+                                                "${tr("Admin feedback", "Parecer Admin", "Retour Admin")}: ${activeRestaurant.adminReviewNote}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (docStatus == DocumentsReviewStatus.CHANGES_REQUESTED) extra.danger else extra.mutedText
+                                            )
+                                        }
+                                    }
+                                }
+                                if (docStatus != DocumentsReviewStatus.VERIFIED) {
+                                    PartnerContractSection(
+                                        contractAccepted = localAccepted,
+                                        onToggleAccepted = { localAccepted = it },
+                                        submittedDocs = localDocs,
+                                        onAttachDocument = { doc ->
+                                            localDocs = localDocs.filterNot { it.type == doc.type } + doc
+                                        },
+                                        onRemoveDocument = { docType ->
+                                            localDocs = localDocs.filterNot { it.type == docType }
+                                        }
+                                    )
+                                    val canResubmit = localAccepted && hasAllRequiredDocuments(localDocs)
+                                    Button(
+                                        onClick = {
+                                            onSubmitPartnerContract(activeRestaurant, encodePartnerDocs(localDocs))
+                                        },
+                                        enabled = canResubmit,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("resubmit_contract_docs_btn")
+                                    ) {
+                                        Text(tr("Submit Contract & Documents for Review", "Enviar Contrato & Documentos para Revisão", "Soumettre le contrat et les documents"), color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                8 -> {
                     item {
                         RegisterRestaurantForm(onSubmit = { rest ->
                             onRegisterRestaurant(rest)
@@ -841,6 +985,19 @@ fun BusinessPortalScreen(
                 }) { Text(tr("Send proposal", "Enviar proposta", "Envoyer"), color = Color.White) }
             },
             dismissButton = { TextButton(onClick = { proposeDialogRes = null }) { Text(tr("Cancel", "Cancelar", "Annuler")) } }
+        )
+    }
+
+    if (showPayoutDialog && activeRestaurant != null) {
+        val availableKz = RankingEngine.computeAvailablePayoutKz(restOrders, restPayouts)
+        PayoutRequestDialog(
+            availableKz = availableKz,
+            defaultAccountHint = activeRestaurant.paymentAccountHint,
+            onDismiss = { showPayoutDialog = false },
+            onSubmit = { amount, method, account, notes ->
+                onRequestPayout(activeRestaurant, amount, method, account, notes, availableKz)
+                showPayoutDialog = false
+            }
         )
     }
 }

@@ -12,14 +12,21 @@ import com.example.data.model.AiMessage
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.CartItem
 import com.example.data.model.CorporateRequestEntity
+import com.example.data.model.DishReviewEntity
+import com.example.data.model.DocumentsReviewStatus
 import com.example.data.model.FoodOrder
 import com.example.data.model.FulfillmentType
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.NotificationEntity
 import com.example.data.model.OrderStatus
+import com.example.data.model.PARTNER_CONTRACT_VERSION
 import com.example.data.model.PaymentMethod
 import com.example.data.model.PaymentStatus
+import com.example.data.model.PayoutMethod
+import com.example.data.model.PayoutRequest
+import com.example.data.model.PayoutStatus
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantEntity
@@ -29,6 +36,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.buildItemsSummary
 import com.example.data.model.computeOrderTotals
 import com.example.data.model.estimateEtaMinutes
+import com.example.data.model.isStorefrontComplianceReady
 import com.example.data.repository.AiRepository
 import com.example.data.repository.AppRole
 import com.example.data.repository.CloudCatalogRepository
@@ -141,6 +149,48 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     ) { localList, cloudList ->
         (cloudList + localList).distinctBy { it.id }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dishReviews: StateFlow<List<DishReviewEntity>> = combine(
+        repository.dishReviews,
+        cloudCatalog.observeDishReviews()
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val restaurantPayouts: StateFlow<List<PayoutRequest>> = combine(
+        _currentRole,
+        _isCloudSignedIn
+    ) { role, signedIn ->
+        role to signedIn
+    }.flatMapLatest { (role, signedIn) ->
+        val uid = if (signedIn) {
+            try { Firebase.auth.currentUser?.uid.orEmpty() } catch (_: Exception) { "" }
+        } else ""
+        when {
+            signedIn && role == AppRole.ADMIN -> cloudCatalog.observeAllPayoutsForAdmin()
+            signedIn && role == AppRole.BUSINESS && uid.isNotBlank() -> cloudCatalog.observeRestaurantPayouts(uid)
+            else -> flowOf(emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allPayoutsForAdmin: StateFlow<List<PayoutRequest>> = combine(
+        _currentRole,
+        _isCloudSignedIn
+    ) { role, signedIn ->
+        signedIn && role == AppRole.ADMIN
+    }.flatMapLatest { isAdmin ->
+        if (isAdmin) cloudCatalog.observeAllPayoutsForAdmin()
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _likedRestaurantIds = MutableStateFlow<Set<Long>>(emptySet())
+    val likedRestaurantIds: StateFlow<Set<Long>> = _likedRestaurantIds.asStateFlow()
+
+    private val _likedDishIds = MutableStateFlow<Set<Long>>(emptySet())
+    val likedDishIds: StateFlow<Set<Long>> = _likedDishIds.asStateFlow()
+
+    private val _recommendedDishIds = MutableStateFlow<Set<Long>>(emptySet())
+    val recommendedDishIds: StateFlow<Set<Long>> = _recommendedDishIds.asStateFlow()
 
     val cloudUsers: StateFlow<List<CloudUserProfile>> = combine(
         _currentRole,
@@ -548,6 +598,9 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             repository.setLanguage(language.code)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateLanguagePreference(language.code)
+            }
             _snackbarMessage.value = trLang(
                 language,
                 en = "Language set to English.",
@@ -590,8 +643,251 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setTouristMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setTouristMode(enabled)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateTouristModePreference(enabled)
+            }
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = if (enabled) "Tourist Guide mode enabled." else "Tourist Guide mode disabled.",
+                pt = if (enabled) "Modo Turista activado." else "Modo Turista desactivado.",
+                fr = if (enabled) "Mode Guide Touristique activé." else "Mode Guide Touristique désactivé."
+            )
+        }
+    }
+
     fun recordRestaurantView(restaurantId: Long) {
-        viewModelScope.launch { repository.recordRestaurantView(restaurantId) }
+        viewModelScope.launch {
+            val rest = restaurants.value.find { it.id == restaurantId }
+            val currentCsv = rest?.peakHoursCsv.orEmpty()
+            val updatedCsv = RankingEngine.recordPeakSlot(currentCsv, RankingEngine.currentHourOfDay())
+            repository.recordRestaurantView(restaurantId, currentCsv)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustRestaurantEngagement(
+                    numericId = restaurantId,
+                    viewIncrement = true,
+                    peakHoursCsv = updatedCsv
+                )
+            }
+        }
+    }
+
+    fun toggleRestaurantLike(restaurantId: Long) {
+        val current = _likedRestaurantIds.value.toMutableSet()
+        val nowLiked = if (restaurantId in current) {
+            current.remove(restaurantId)
+            false
+        } else {
+            current.add(restaurantId)
+            true
+        }
+        _likedRestaurantIds.value = current
+        viewModelScope.launch {
+            repository.adjustRestaurantLikes(restaurantId, nowLiked)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustRestaurantEngagement(numericId = restaurantId, likeDelta = if (nowLiked) 1 else -1)
+            }
+        }
+    }
+
+    fun shareRestaurant(restaurant: RestaurantEntity) {
+        viewModelScope.launch {
+            repository.incrementRestaurantShares(restaurant.id)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustRestaurantEngagement(numericId = restaurant.id, shareIncrement = true)
+            }
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Thanks for sharing ${restaurant.name}!",
+                pt = "Obrigado por partilhar ${restaurant.name}!",
+                fr = "Merci d'avoir partagé ${restaurant.name} !"
+            )
+        }
+    }
+
+    fun toggleDishLike(dishId: Long) {
+        val current = _likedDishIds.value.toMutableSet()
+        val nowLiked = if (dishId in current) {
+            current.remove(dishId)
+            false
+        } else {
+            current.add(dishId)
+            true
+        }
+        _likedDishIds.value = current
+        viewModelScope.launch {
+            repository.adjustMenuItemLikes(dishId, nowLiked)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustMenuItemEngagement(numericId = dishId, likeDelta = if (nowLiked) 1 else -1)
+            }
+        }
+    }
+
+    fun toggleDishRecommend(dishId: Long) {
+        val current = _recommendedDishIds.value.toMutableSet()
+        val nowRecommended = if (dishId in current) {
+            current.remove(dishId)
+            false
+        } else {
+            current.add(dishId)
+            true
+        }
+        _recommendedDishIds.value = current
+        viewModelScope.launch {
+            repository.adjustMenuItemRecommendations(dishId, nowRecommended)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustMenuItemEngagement(numericId = dishId, recommendDelta = if (nowRecommended) 1 else -1)
+            }
+        }
+    }
+
+    fun shareDish(dish: MenuItemEntity) {
+        viewModelScope.launch {
+            repository.incrementMenuItemShares(dish.id)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adjustMenuItemEngagement(numericId = dish.id, shareIncrement = true)
+            }
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Shared ${dish.name}!",
+                pt = "Partilhou ${dish.name}!",
+                fr = "${dish.name} partagé !"
+            )
+        }
+    }
+
+    fun submitDishReview(
+        dish: MenuItemEntity,
+        rating: Int,
+        comment: String,
+        recommended: Boolean,
+        bestTimeSlot: String
+    ) {
+        viewModelScope.launch {
+            val author = userProfile.value.fullName.ifBlank { "Cliente Verificado" }
+            val review = DishReviewEntity(
+                dishId = dish.id,
+                restaurantId = dish.restaurantId,
+                authorName = author,
+                rating = rating.coerceIn(1, 5),
+                comment = comment.trim(),
+                recommended = recommended,
+                bestTimeSlot = bestTimeSlot
+            )
+            repository.submitDishReview(review)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.createDishReview(review)
+            }
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Dish review published!",
+                pt = "Avaliação do prato publicada!",
+                fr = "Avis sur le plat publié !"
+            )
+        }
+    }
+
+    fun submitPartnerContractAndDocuments(
+        restaurant: RestaurantEntity,
+        contractVersion: String = PARTNER_CONTRACT_VERSION,
+        submittedDocsJson: String,
+        onComplete: (Result<Unit>) -> Unit = {}
+    ) {
+        if (!canAccessBusinessPortal()) {
+            onComplete(Result.failure(SecurityException("Business account required.")))
+            return
+        }
+        viewModelScope.launch {
+            val nowMs = System.currentTimeMillis()
+            val updated = restaurant.copy(
+                contractAccepted = true,
+                contractVersion = contractVersion,
+                contractAcceptedAtMs = nowMs,
+                submittedDocsJson = submittedDocsJson,
+                documentsStatus = DocumentsReviewStatus.PENDING_REVIEW.name
+            )
+            repository.updateRestaurant(updated)
+            val result = if (_isCloudSignedIn.value) {
+                cloudCatalog.submitPartnerContractAndDocs(
+                    numericId = restaurant.id,
+                    contractVersion = contractVersion,
+                    contractAcceptedAtMs = nowMs,
+                    submittedDocsJson = submittedDocsJson
+                )
+            } else {
+                Result.success(Unit)
+            }
+            result.onSuccess {
+                val lang = activeLanguage()
+                _snackbarMessage.value = trLang(
+                    lang,
+                    en = "Contract acknowledged & documents submitted for review!",
+                    pt = "Contrato aceite e documentos submetidos para revisão!",
+                    fr = "Contrat accepté et documents soumis pour vérification !"
+                )
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Failed to submit compliance documents."
+            }
+            onComplete(result)
+        }
+    }
+
+    fun requestPayout(
+        restaurant: RestaurantEntity,
+        amountKz: Int,
+        method: PayoutMethod,
+        accountHint: String,
+        notes: String,
+        availableBalanceKz: Int,
+        onComplete: (Result<String>) -> Unit = {}
+    ) {
+        if (!canAccessBusinessPortal()) {
+            onComplete(Result.failure(SecurityException("Business account required.")))
+            return
+        }
+        val lang = activeLanguage()
+        if (amountKz <= 0 || amountKz > availableBalanceKz) {
+            val msg = trLang(
+                lang,
+                en = "Enter an amount within your available balance (${availableBalanceKz} Kz).",
+                pt = "Indique um valor dentro do seu saldo disponível (${availableBalanceKz} Kz).",
+                fr = "Saisissez un montant dans votre solde disponible (${availableBalanceKz} Kz)."
+            )
+            _snackbarMessage.value = msg
+            onComplete(Result.failure(IllegalArgumentException(msg)))
+            return
+        }
+        if (accountHint.trim().length < 6) {
+            val msg = trLang(
+                lang,
+                en = "Provide a valid IBAN or Multicaixa Express number.",
+                pt = "Indique um IBAN ou número Multicaixa Express válido.",
+                fr = "Indiquez un IBAN ou numéro Multicaixa Express valide."
+            )
+            _snackbarMessage.value = msg
+            onComplete(Result.failure(IllegalArgumentException(msg)))
+            return
+        }
+        viewModelScope.launch {
+            val res = cloudCatalog.createPayoutRequest(restaurant, amountKz, method, accountHint, notes)
+            res.onSuccess {
+                _snackbarMessage.value = trLang(
+                    lang,
+                    en = "Payout request sent to PITAQUI Admin!",
+                    pt = "Pedido de pagamento enviado à Administração PITAQUI!",
+                    fr = "Demande de versement envoyée à l'administration PITAQUI !"
+                )
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Could not submit payout request."
+            }
+            onComplete(res)
+        }
     }
 
     fun createReservation(
@@ -1029,15 +1325,91 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
 
     fun approveRestaurant(restaurant: RestaurantEntity) {
         if (!canAccessAdminDashboard()) return
+        val lang = activeLanguage()
+        if (!isStorefrontComplianceReady(restaurant)) {
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Cannot publish until partner contract is accepted and all required documents are uploaded.",
+                pt = "Não é possível publicar sem contrato aceite e todos os documentos obrigatórios enviados.",
+                fr = "Publication impossible sans contrat accepté et tous les documents requis soumis."
+            )
+            return
+        }
         viewModelScope.launch {
             if (_isCloudSignedIn.value) {
-                cloudCatalog.approveRestaurant(restaurant.id).onFailure { err ->
+                cloudCatalog.adminReviewRestaurantContract(
+                    numericId = restaurant.id,
+                    approveAndPublish = true,
+                    documentsStatus = DocumentsReviewStatus.VERIFIED.name,
+                    adminNote = "Verified and published by Admin."
+                ).onFailure { err ->
                     Log.w(TAG, "Cloud approve failed: ${err.message}")
                 }
             }
-            repository.approveRestaurant(restaurant, _activeAdminRole.value.label)
-            cloudSync.logAdminAction(_activeAdminRole.value.label, "Aprovar restaurante", restaurant.name)
+            repository.approveRestaurant(
+                restaurant.copy(documentsStatus = DocumentsReviewStatus.VERIFIED.name),
+                _activeAdminRole.value.label
+            )
+            cloudSync.logAdminAction(_activeAdminRole.value.label, "Aprovar contrato e restaurante", restaurant.name)
             _snackbarMessage.value = "${restaurant.name} aprovado e publicado!"
+        }
+    }
+
+    fun requestRestaurantChanges(restaurant: RestaurantEntity, note: String) {
+        if (!canAccessAdminDashboard()) return
+        viewModelScope.launch {
+            val cleanNote = note.trim().ifBlank { "Please re-upload clearer compliance documents." }
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.adminReviewRestaurantContract(
+                    numericId = restaurant.id,
+                    approveAndPublish = false,
+                    documentsStatus = DocumentsReviewStatus.CHANGES_REQUESTED.name,
+                    adminNote = cleanNote
+                ).onFailure { err ->
+                    Log.w(TAG, "Cloud request changes failed: ${err.message}")
+                }
+            }
+            repository.updateRestaurant(
+                restaurant.copy(
+                    documentsStatus = DocumentsReviewStatus.CHANGES_REQUESTED.name,
+                    adminReviewNote = cleanNote
+                )
+            )
+            cloudSync.logAdminAction(_activeAdminRole.value.label, "Solicitar alterações nos documentos", restaurant.name)
+            _snackbarMessage.value = trLang(
+                activeLanguage(),
+                en = "Changes requested from ${restaurant.name}.",
+                pt = "Alterações solicitadas a ${restaurant.name}.",
+                fr = "Modifications demandées à ${restaurant.name}."
+            )
+        }
+    }
+
+    fun adminUpdatePayout(
+        payout: PayoutRequest,
+        newStatus: PayoutStatus,
+        payoutReference: String,
+        adminNote: String
+    ) {
+        if (!canAccessAdminDashboard()) return
+        viewModelScope.launch {
+            cloudCatalog.adminUpdatePayoutStatus(payout.id, newStatus, payoutReference, adminNote)
+                .onSuccess {
+                    cloudSync.logAdminAction(
+                        _activeAdminRole.value.label,
+                        "Payout ${newStatus.name} (${payout.amountKz} Kz)",
+                        payout.restaurantName
+                    )
+                    _snackbarMessage.value = trLang(
+                        activeLanguage(),
+                        en = "Payout updated to ${newStatus.labelEn}.",
+                        pt = "Pagamento actualizado para ${newStatus.labelPt}.",
+                        fr = "Versement mis à jour : ${newStatus.labelFr}."
+                    )
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Failed to update payout."
+                }
         }
     }
 

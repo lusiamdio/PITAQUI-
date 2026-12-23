@@ -1,30 +1,46 @@
-# PITAQUI — Production Architecture & Launch Guide
+# PITAQUI — Production Backend Architecture & Launch Guide
 
-This guide documents what is **already live inside the Android app** and what requires **external merchant, cloud hosting, and Play Console infrastructure** before public commercial launch in Luanda, Angola.
+This guide documents the live Android + Firebase infrastructure and the hardened **PostgreSQL 16 + PostGIS 3.4** backend schema (`backend/schema_postgres_postgis.sql`).
 
-## 1. Live Inside This Android App
-- **Authentication & RBAC**: Real Google Sign-In via Jetpack `CredentialManager` (`GetSignInWithGoogleOption`) backed by Firebase Auth. Anonymous sign-in is disabled. Elevated portals (`Business`, `Corporate`, `Admin`) are gated on server-backed roles in Firestore (`/users/{uid}.role` and `/admins/{uid}`).
-- **Cloud Sync (Firebase Firestore)**: Reservations, reviews, corporate B2B requests, favorites, user profile updates, and admin audit logs sync to the named Firestore database with deployed zero-trust security rules (`firestore.rules`).
-- **Live PITAQUI AI (Gemini)**: `GeminiAiRepository` calls Gemini via Firebase AI Logic with Firebase App Check attestation, grounded in the live Luanda restaurant/daily-dish catalog.
-- **Real GPS & Haversine Distance**: Runtime `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` flow via `FusedLocationProviderClient` recalculates restaurant distances dynamically, with manual Luanda neighborhood fallback.
-- **Zero-Permission Photo Picker**: Restaurant dish photos use `ActivityResultContracts.PickVisualMedia` (no `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` permissions).
-- **Release Hardening**: R8 shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) and ProGuard keep rules enabled.
+## 1. What Is Already Implemented in the Project
+- **Authentication & RBAC**: Google Sign-In via Jetpack `CredentialManager` backed by Firebase Auth. Anonymous sign-in is disabled. Business, Corporate, and Admin portals are gated by server-backed roles (`/users/{uid}.role` and `/admins/{uid}`).
+- **Hardened Cloud Sync (Firebase Firestore)**: Real-time sync for restaurants, storefronts, menus, daily dishes, promotions, reservations, food orders, delivery GPS tracking, reviews, corporate B2B requests, favorites, language/currency preferences, and immutable audit logs.
+  - Enforces strict `hasOnly(...)` write allowlists, coordinate-pair bounds checks, restaurant `ownerUid` cross-checks, order/payment forward-only state transitions, and terminal state locks for both guests and restaurant owners.
+- **Indexed Local Cache (Room v4)**: Non-destructive `MIGRATION_3_4` indexes hot lookup columns (`restaurantId`, daily dish availability, reservation slots, review moderation, unread notifications, corporate statuses, audit timestamps) with atomic `@Transaction` guards on reservation capacity checks and review rating recomputation.
+- **Production SQL Schema (`backend/schema_postgres_postgis.sql`)**:
+  - **Extensions**: `pgcrypto`, `postgis`, `citext`, `pg_trgm`.
+  - **Domain Coverage**: Identity & RBAC, FCM device tokens, subscription plans & venue subscriptions, customizable storefronts, menus & daily dishes, promotions, reservations, couriers, orders, order items, status event history, GPS delivery ping stream, reviews, favorites, notifications, corporate B2B requests, payment transactions, webhook replay protection, transactional outbox events, and append-only audit logs.
+  - **Data Integrity & Automation**: Generated `total_kz` / `line_total_kz` / `overall_rating` columns, E.164 phone checks, hex color checks, auto `updated_at` triggers, order/payment/reservation state-machine triggers, privilege-escalation guards (`app.protect_user_role`, `app.protect_restaurant_admin_flags`), immutable `audit_logs` trigger, automatic daily dish stock decrement & auto-sold-out, and automatic restaurant rating recalculation (`SECURITY DEFINER` with locked `search_path`).
+  - **Spatial & Operational Layer**: `app.find_nearby_restaurants(...)`, `app.record_courier_location(...)` (with dynamic ETA recalculation), and views `v_live_daily_dishes`, `v_active_deliveries`, `v_restaurant_kpis`.
+  - **Multi-Tenant Isolation**: Row-Level Security (RLS) enabled on user, venue, catalog, order, delivery, review, notification, corporate, payment, webhook, outbox, and audit tables, plus least-privilege roles (`pitaqui_app`, `pitaqui_webhook_worker`, `pitaqui_readonly`).
 
 ## 2. Backend REST & WebSocket API Contract
-Target stack: Node.js/TypeScript or Kotlin Ktor + PostgreSQL 16 + PostGIS (`backend/schema_postgres_postgis.sql`).
-- `GET /v1/restaurants?lat={lat}&lng={lng}&radiusKm={r}&category={c}&q={q}` — spatial `ST_DWithin` query.
-- `GET /v1/daily-dishes?date=YYYY-MM-DD` — live daily dish stock (`daily_stock > 0`).
-- `POST /v1/reservations` / `PATCH /v1/reservations/{id}/status` — transactional reservation state machine + WebSocket broadcast to restaurant portal and consumer app.
-- `POST /v1/media/presign` — returns short-lived S3/Cloud Storage PUT URL (validates MIME `image/jpeg|image/webp|image/png` and max size `5 MB`).
-- `POST /v1/payments/multicaixa-express` — creates server-side checkout transaction with `idempotency_key` and returns pending reference/status.
-- `POST /v1/webhooks/multicaixa` — **never trust client payment confirmation**. Verify HMAC-SHA256 signature with constant-time comparison, check timestamp window against replay attacks, verify `amount_kz` matches DB record, then mark transaction `PAID` atomically.
+Matches `app/src/main/java/com/example/data/remote/PitaquiApiService.kt`:
+- `GET /v1/restaurants?lat={lat}&lng={lng}&radiusKm={r}&category={c}&q={q}&limit={l}` — executes `app.find_nearby_restaurants(...)`.
+- `GET /v1/daily-dishes?date=YYYY-MM-DD&restaurantId={id}` — queries `v_live_daily_dishes`.
+- `POST /v1/orders` (requires `Authorization: Bearer <jwt>` + `Idempotency-Key: <uuid>`) — inserts `orders` + `order_items` atomically (triggering stock checks and outbox event).
+- `GET /v1/orders/{orderId}` & `PATCH /v1/orders/{orderId}/status` — returns live order state/ETA and advances forward-only order lifecycle.
+- `POST /v1/orders/{orderId}/location` — executes `app.record_courier_location(...)`, persists ping, updates order ETA, and emits WebSocket broadcast.
+- `POST /v1/reservations` (with `Idempotency-Key`) — capacity-safe booking creation (`PENDING`).
+- `POST /v1/payments/multicaixa-express/checkout` (with `Idempotency-Key`) — creates server-side checkout transaction and returns entity/reference details.
+- `POST /v1/webhooks/multicaixa` — runs as `pitaqui_webhook_worker`: verifies HMAC-SHA256 signature with constant-time compare, enforces replay window, inserts into `payment_webhook_events` (`UNIQUE (provider_name, provider_event_id)`), validates `amount_kz`, then marks payment `PAID` atomically.
+- `POST /v1/devices/token` — upserts FCM token + active language (`en`/`pt`/`fr`).
+- `POST /v1/media/presign/{folder}` — issues short-lived S3/Cloud Storage PUT URL (MIME allowlist + `5 MB` cap).
 
-## 3. External Services Still Required
-1. **API & Database Hosting**: Deploy the PostgreSQL + PostGIS instance and REST/WebSocket server (e.g., Cloud Run + Cloud SQL), then configure the production base URL via server-side environment config.
-2. **Angolan Payment Merchant Accounts**: Obtain EMIS / Multicaixa Express / Pagamento por Referência merchant credentials and webhook signing secret. Keep secrets exclusively in server-side Secret Manager (never in the APK).
-3. **SMS OTP (`+244`) Gateway**: Integrate an Angolan SMS aggregator (Unitel/Africell/Twilio Verify) for phone verification and optional passwordless login.
-4. **Push Notifications (FCM)**: Configure Firebase Cloud Messaging server credentials and store device tokens for background reservation confirmations, daily dish stock alerts, and promotions.
-5. **Cloud Media Storage & CDN**: Provision Cloud Storage / S3 bucket for restaurant/dish photos selected via the Android Photo Picker, with automatic thumbnail resizing and CDN caching.
-6. **Dedicated Web Portals**: Host `PITAQUI Business`, `PITAQUI Corporate`, and `Super Admin` as authenticated web dashboards (using the same Firebase Auth + RBAC + backend API) and eventually restrict consumer mobile builds to consumer flows.
-7. **Legal, Privacy & APD Angola**: Publish live Terms of Service and Privacy Policy URLs, record user consent timestamps (`apd_consent_at`), and complete formal registration/compliance with **Agência de Protecção de Dados (APD)**.
-8. **Play Store Release**: Provision production upload keystore in CI/CD, enable Play App Signing, add release SHA-1/SHA-256 fingerprints to Firebase Console (App Check Play Integrity + Google Sign-In), disable demo seed data via build config flag, and run final Store listing & Data Safety review.
+## 3. Session Context Middleware (Required for RLS)
+Every authenticated API request executing as `pitaqui_app` must wrap queries in a transaction and bind the verified JWT identity with `SET LOCAL`:
+```sql
+BEGIN;
+SET LOCAL app.current_user_id   = '<verified-uuid>';
+SET LOCAL app.current_user_role = 'CONSUMER'; -- or BUSINESS / CORPORATE / COURIER / ADMIN
+-- parameterized queries ($1, $2, ...)
+COMMIT;
+```
+
+## 4. Deployment Checklist
+1. **Provision Cloud SQL / PostgreSQL 16 + PostGIS 3.4** and apply `backend/schema_postgres_postgis.sql` via your migration runner (Flyway/Prisma/Liquibase).
+2. **Bind IAM / Secret Manager credentials** to `pitaqui_app`, `pitaqui_webhook_worker`, and `pitaqui_readonly` (never hardcode passwords or API keys).
+3. **Run Outbox Worker** polling `outbox_events` (`FOR UPDATE SKIP LOCKED`) to push real-time WebSocket updates, FCM notifications, and transactional emails.
+4. **Configure Partitioning & Retention** on `delivery_location_updates` (monthly partitions; purge raw pings older than 90 days) and archive processed `payment_webhook_events` per fiscal compliance.
+5. **External Integrations**: EMIS / Multicaixa Express merchant webhook secret, `+244` SMS OTP aggregator, FCM server credentials, CDN-backed Cloud Storage bucket, and APD Angola data-protection compliance.
+6. **Deploy Updated Firestore Rules**: Apply `/firestore.rules` via Firebase deployment after running `firestore.test.js` in an environment with Firebase CLI + emulator.

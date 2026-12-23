@@ -77,14 +77,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.DocumentsReviewStatus
+import com.example.data.model.PARTNER_CONTRACT_VERSION
+import com.example.data.model.PartnerDocType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantCategories
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.StorefrontTheme
+import com.example.data.model.SubmittedPartnerDocument
 import com.example.data.model.UserProfile
+import com.example.data.model.encodePartnerDocs
+import com.example.data.model.hasAllRequiredDocuments
 import com.example.data.model.parseHexColor
 import com.example.location.fetchCurrentCoordinates
 import com.example.location.hasLocationPermission
+import com.example.ui.components.PartnerContractSection
 import com.example.ui.components.formatKz
 import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
@@ -109,7 +116,7 @@ fun RestaurantOnboardingScreen(
     val windowSize = LocalWindowSizeClass.current
 
     var step by remember { mutableIntStateOf(0) }
-    val totalSteps = 4
+    val totalSteps = 5
 
     // Step 1: Brand Identity
     var name by remember { mutableStateOf("") }
@@ -124,8 +131,11 @@ fun RestaurantOnboardingScreen(
     var neighborhood by remember { mutableStateOf(profile.preferredLocation.takeIf { !it.startsWith("Definir") }.orEmpty()) }
     var address by remember { mutableStateOf("") }
     var openingHours by remember { mutableStateOf("11:00 — 23:00") }
+    var bestTimeToVisit by remember { mutableStateOf("12:30 — 14:30") }
     var capacity by remember { mutableStateOf("40") }
     var priceBand by remember { mutableStateOf("$$") }
+    var isTouristFriendly by remember { mutableStateOf(true) }
+    var spokenLanguages by remember { mutableStateOf(setOf("PT", "EN")) }
     var lat by remember { mutableStateOf(0.0) }
     var lng by remember { mutableStateOf(0.0) }
     var hasGpsPin by remember { mutableStateOf(false) }
@@ -145,6 +155,10 @@ fun RestaurantOnboardingScreen(
         mutableStateOf(setOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CARD, PaymentMethod.CASH))
     }
     var paymentHint by remember { mutableStateOf("") }
+
+    // Step 5: Mandatory Partner Contract & Compliance Documents
+    var contractAccepted by remember { mutableStateOf(false) }
+    var submittedDocs by remember { mutableStateOf<List<SubmittedPartnerDocument>>(emptyList()) }
 
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -228,9 +242,10 @@ fun RestaurantOnboardingScreen(
                     Text(
                         text = when (step) {
                             0 -> tr("Brand Identity", "Identidade da Marca", "Identité de la marque")
-                            1 -> tr("Location & Operations", "Localização e Operações", "Lieu & Opérations")
+                            1 -> tr("Location, Hours & Tourists", "Localização, Horários e Turistas", "Lieu, Horaires & Touristes")
                             2 -> tr("Design Your Storefront", "Desenhe a sua Vitrine", "Design de votre vitrine")
-                            else -> tr("Payments, Delivery & Launch", "Pagamentos, Entrega e Lançamento", "Paiements, Livraison & Lancement")
+                            3 -> tr("Payments & Delivery", "Pagamentos e Entrega", "Paiements & Livraison")
+                            else -> tr("Partner Contract & Documents", "Contrato e Documentos", "Contrat & Documents")
                         },
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
@@ -244,19 +259,24 @@ fun RestaurantOnboardingScreen(
                                 "Présentez votre restaurant et vos coordonnées aux clients."
                             )
                             1 -> tr(
-                                "Set your address, hours, seating capacity, and GPS pin.",
-                                "Defina morada, horários, lotação e pin GPS.",
-                                "Définissez votre adresse, horaires, capacité et position GPS."
+                                "Set your address, hours, spoken languages, and GPS pin.",
+                                "Defina morada, horários, idiomas falados e pin GPS.",
+                                "Définissez votre adresse, horaires, langues et position GPS."
                             )
                             2 -> tr(
                                 "Pick a signature theme with live preview before publishing.",
                                 "Escolha um tema exclusivo com pré-visualização ao vivo.",
                                 "Choisissez un thème avec aperçu en direct avant publication."
                             )
+                            3 -> tr(
+                                "Configure delivery, pickup, and accepted payment options.",
+                                "Configure entregas, levantamento e métodos de pagamento.",
+                                "Configurez la livraison, le retrait et les paiements."
+                            )
                             else -> tr(
-                                "Configure fulfillment, payment options, and launch your dashboard.",
-                                "Configure entregas, pagamentos e inicie o seu painel.",
-                                "Configurez la livraison, les paiements et lancez votre tableau de bord."
+                                "Acknowledge the Partner Contract and upload all 5 required documents for Admin review.",
+                                "Aceite o Contrato de Parceiro e anexe os 5 documentos obrigatórios para revisão.",
+                                "Acceptez le contrat partenaire et joignez les 5 documents requis."
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -432,6 +452,44 @@ fun RestaurantOnboardingScreen(
                                     )
                                 }
                             }
+                            OutlinedTextField(
+                                value = bestTimeToVisit,
+                                onValueChange = { bestTimeToVisit = it },
+                                label = { Text(tr("Best time to visit (optional)", "Melhor horário para visitar (opcional)", "Meilleur moment (optionnel)")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, extra.cardBorder),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(tr("Tourist-friendly venue", "Espaço preparado para turistas", "Adapté aux touristes"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Switch(checked = isTouristFriendly, onCheckedChange = { isTouristFriendly = it })
+                                    }
+                                    Text(tr("Languages spoken by staff", "Idiomas falados pela equipa", "Langues parlées"), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("PT", "EN", "FR", "ES").forEach { code ->
+                                            val sel = code in spokenLanguages
+                                            FilterChip(
+                                                selected = sel,
+                                                onClick = {
+                                                    spokenLanguages = if (sel && spokenLanguages.size > 1) spokenLanguages - code else spokenLanguages + code
+                                                },
+                                                label = { Text(code) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             OutlinedButton(
                                 onClick = {
                                     if (hasLocationPermission(context)) {
@@ -554,7 +612,7 @@ fun RestaurantOnboardingScreen(
                             )
                         }
 
-                        else -> {
+                        3 -> {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -638,8 +696,23 @@ fun RestaurantOnboardingScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
 
-                            // Ready to Launch Summary Card
+                        else -> {
+                            PartnerContractSection(
+                                contractAccepted = contractAccepted,
+                                onToggleAccepted = { contractAccepted = it; errorMsg = null },
+                                submittedDocs = submittedDocs,
+                                onAttachDocument = { newDoc ->
+                                    submittedDocs = submittedDocs.filterNot { it.type == newDoc.type } + newDoc
+                                    errorMsg = null
+                                },
+                                onRemoveDocument = { docType ->
+                                    submittedDocs = submittedDocs.filterNot { it.type == docType }
+                                }
+                            )
+
+                            // Ready to Submit Summary Card
                             Surface(
                                 color = previewAccent.copy(alpha = 0.1f),
                                 shape = RoundedCornerShape(16.dp),
@@ -657,25 +730,19 @@ fun RestaurantOnboardingScreen(
                                         Icon(Icons.Filled.Storefront, contentDescription = null, tint = previewAccent)
                                         Text(
                                             text = tr(
-                                                "Ready to launch: ${name.ifBlank { "Your Storefront" }}",
-                                                "Pronto a lançar: ${name.ifBlank { "A sua Vitrine" }}",
-                                                "Prêt à lancer : ${name.ifBlank { "Votre Vitrine" }}"
+                                                "Ready for review: ${name.ifBlank { "Your Storefront" }}",
+                                                "Pronto para revisão: ${name.ifBlank { "A sua Vitrine" }}",
+                                                "Prêt pour révision : ${name.ifBlank { "Votre Vitrine" }}"
                                             ),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Text(
-                                        text = "${selectedTheme.displayName} • ${neighborhood.ifBlank { tr("Location set", "Localização definida", "Lieu défini") }} • " +
-                                            "${tr("Fee", "Taxa", "Frais")} ${formatKz(deliveryFee.toIntOrNull() ?: 0)} • ${selectedMethods.size} ${tr("payment options", "pagamentos", "paiements")}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
                                         text = tr(
-                                            "You'll enter your full Storefront Management Dashboard immediately to add menu items, Daily Dishes, and promotions while Admin reviews your listing.",
-                                            "Entrará de imediato no seu Painel de Gestão para adicionar menus, Pratos do Dia e promoções enquanto a equipa revê a sua vitrine.",
-                                            "Vous accéderez immédiatement à votre tableau de bord pour ajouter menus, plats du jour et promotions pendant la validation."
+                                            "Your storefront will stay pending until PITAQUI Admin approves your signed contract and 5 documents.",
+                                            "A vitrine ficará em revisão até a Administração PITAQUI aprovar o contrato e os 5 documentos.",
+                                            "Votre vitrine restera en attente jusqu'à la validation du contrat et des 5 documents."
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = extra.mutedText
@@ -727,6 +794,11 @@ fun RestaurantOnboardingScreen(
                     "Indique a sua cidade ou bairro.",
                     "Veuillez indiquer votre ville ou quartier."
                 )
+                val contractErr = tr(
+                    "Please accept the Partner Contract and upload all 5 required documents before submitting.",
+                    "Aceite o Contrato de Parceiro e envie os 5 documentos obrigatórios antes de submeter.",
+                    "Veuillez accepter le contrat et joindre les 5 documents requis avant de soumettre."
+                )
                 val launchErr = tr(
                     "Could not launch storefront.",
                     "Não foi possível lançar a vitrine.",
@@ -751,7 +823,12 @@ fun RestaurantOnboardingScreen(
                                 }
                             }
                             2 -> step = 3
+                            3 -> step = 4
                             else -> {
+                                if (!contractAccepted || !hasAllRequiredDocuments(submittedDocs)) {
+                                    errorMsg = contractErr
+                                    return@Button
+                                }
                                 isSubmitting = true
                                 val cleanNeighborhood = neighborhood.trim()
                                 val draft = RestaurantEntity(
@@ -788,7 +865,15 @@ fun RestaurantOnboardingScreen(
                                     minOrderKz = minOrder.toIntOrNull()?.coerceIn(0, 5000000) ?: 0,
                                     etaMinutes = etaMinutes.toIntOrNull()?.coerceIn(5, 240) ?: 35,
                                     paymentMethodsCsv = selectedMethods.joinToString(",") { it.name },
-                                    paymentAccountHint = paymentHint.trim()
+                                    paymentAccountHint = paymentHint.trim(),
+                                    bestTimeToVisit = bestTimeToVisit.trim(),
+                                    isTouristFriendly = isTouristFriendly,
+                                    languagesSpokenCsv = spokenLanguages.joinToString(","),
+                                    contractAccepted = true,
+                                    contractVersion = PARTNER_CONTRACT_VERSION,
+                                    contractAcceptedAtMs = System.currentTimeMillis(),
+                                    documentsStatus = DocumentsReviewStatus.PENDING_REVIEW.name,
+                                    submittedDocsJson = encodePartnerDocs(submittedDocs)
                                 )
                                 onLaunchStorefront(draft) { result ->
                                     isSubmitting = false
@@ -820,7 +905,7 @@ fun RestaurantOnboardingScreen(
                     } else {
                         Icon(Icons.Filled.RocketLaunch, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("Launch Dashboard", "Abrir Painel", "Lancer le tableau de bord"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Text(tr("Submit for Review", "Enviar para Revisão", "Soumettre"), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 }

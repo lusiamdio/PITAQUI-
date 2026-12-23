@@ -24,8 +24,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalDining
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +41,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -56,9 +63,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DailyDishAvailability
+import com.example.data.model.DishRankingMode
+import com.example.data.model.DishReviewEntity
 import com.example.data.model.MenuItemEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.RestaurantEntity
 import com.example.ui.components.AvailabilityBadge
+import com.example.ui.components.DishRankingBar
+import com.example.ui.components.DishReviewBottomSheet
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.formatKz
 import com.example.ui.components.resolveFoodDrawable
@@ -72,28 +84,37 @@ import com.example.util.tr
 fun DailyDishScreen(
     menuItems: List<MenuItemEntity>,
     restaurants: List<RestaurantEntity>,
+    dishReviews: List<DishReviewEntity> = emptyList(),
+    likedDishIds: Set<Long> = emptySet(),
+    recommendedDishIds: Set<Long> = emptySet(),
+    isTouristMode: Boolean = false,
     compareDishIds: List<Long>,
     onToggleCompare: (Long) -> Unit,
     onClearCompare: () -> Unit,
+    onToggleDishLike: (Long) -> Unit = {},
+    onToggleDishRecommend: (Long) -> Unit = {},
+    onShareDish: (MenuItemEntity) -> Unit = {},
+    onSubmitDishReview: (MenuItemEntity, Int, String, Boolean, String) -> Unit = { _, _, _, _, _ -> },
     onRestaurantClick: (Long) -> Unit
 ) {
     val extra = LocalPitaquiColors.current
     val windowSize = LocalWindowSizeClass.current
     var sortFilter by remember { mutableStateOf("Todos") }
+    var rankingMode by remember { mutableStateOf(DishRankingMode.TOP_RANKED) }
     var showOnlyAvailable by remember { mutableStateOf(false) }
     var showCompareSheet by remember { mutableStateOf(false) }
+    var reviewTargetDish by remember { mutableStateOf<MenuItemEntity?>(null) }
 
-    val sortOptions = listOf("Todos", "Menor preço", "Mais populares", "Tradicionais", "Peixe & Marisco")
+    val sortOptions = listOf("Todos", "Tradicionais", "Peixe & Marisco")
     val sortLabels = mapOf(
         "Todos" to tr("All", "Todos", "Tous"),
-        "Menor preço" to tr("Lowest price", "Menor preço", "Prix croissant"),
-        "Mais populares" to tr("Most popular", "Mais populares", "Plus populaires"),
         "Tradicionais" to tr("Traditional", "Tradicionais", "Traditionnels"),
         "Peixe & Marisco" to tr("Seafood", "Peixe & Marisco", "Fruits de mer")
     )
     val restMap = remember(restaurants) { restaurants.associateBy { it.id } }
+    val dishReviewsByDish = remember(dishReviews) { dishReviews.groupBy { it.dishId } }
 
-    val dailyDishes = remember(menuItems, sortFilter, showOnlyAvailable) {
+    val dailyDishes = remember(menuItems, sortFilter, showOnlyAvailable, rankingMode, dishReviewsByDish, isTouristMode) {
         menuItems
             .filter { it.isDailyDish }
             .filter { if (showOnlyAvailable) it.computedAvailability() != DailyDishAvailability.SOLD_OUT else true }
@@ -107,11 +128,12 @@ fun DailyDishScreen(
                 }
             }
             .let { list ->
-                when (sortFilter) {
-                    "Menor preço" -> list.sortedBy { it.priceKz }
-                    "Mais populares" -> list.sortedByDescending { it.viewsCount }
-                    else -> list.sortedBy { it.computedAvailability() == DailyDishAvailability.SOLD_OUT }
-                }
+                RankingEngine.rankDishes(
+                    dishes = list,
+                    mode = rankingMode,
+                    dishReviewsByDish = dishReviewsByDish,
+                    touristModeActive = isTouristMode
+                )
             }
     }
 
@@ -150,6 +172,11 @@ fun DailyDishScreen(
                     }
                 }
 
+                DishRankingBar(
+                    selectedMode = rankingMode,
+                    onSelectMode = { rankingMode = it }
+                )
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(sortOptions) { option ->
                         FilterChip(
@@ -157,7 +184,7 @@ fun DailyDishScreen(
                             onClick = { sortFilter = option },
                             label = { Text(sortLabels[option] ?: option) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedContainerColor = MaterialTheme.colorScheme.secondary,
                                 selectedLabelColor = Color.White
                             )
                         )
@@ -276,6 +303,9 @@ fun DailyDishScreen(
                                             Icon(Icons.Outlined.Schedule, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(13.dp))
                                             Text("${dish.dailyDateLabel} • ${dish.dailyTimeWindow}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                                         }
+                                        val revsForDish = dishReviewsByDish[dish.id].orEmpty()
+                                        val isLiked = dish.id in likedDishIds
+                                        val isRec = dish.id in recommendedDishIds
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -299,6 +329,64 @@ fun DailyDishScreen(
                                                     onCheckedChange = { onToggleCompare(dish.id) }
                                                 )
                                                 Text(tr("Compare", "Comparar", "Comparer"), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                        HorizontalDivider()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = { onToggleDishLike(dish.id) },
+                                                    modifier = Modifier.testTag("dish_like_${dish.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                                        contentDescription = tr("Like dish", "Gostar", "Aimer"),
+                                                        tint = if (isLiked) MaterialTheme.colorScheme.primary else extra.mutedText,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Text("${dish.likesCount}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                                IconButton(
+                                                    onClick = { onToggleDishRecommend(dish.id) },
+                                                    modifier = Modifier.testTag("dish_rec_${dish.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isRec) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                                                        contentDescription = tr("Recommend dish", "Recomendar", "Recommander"),
+                                                        tint = if (isRec) extra.success else extra.mutedText,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Text("${maxOf(dish.recommendationsCount, revsForDish.count { it.recommended })}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = { reviewTargetDish = dish },
+                                                    modifier = Modifier.testTag("dish_review_btn_${dish.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Outlined.RateReview,
+                                                        contentDescription = tr("Review dish", "Avaliar prato", "Noter le plat"),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Text("${maxOf(dish.reviewCount, revsForDish.size)}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                                IconButton(
+                                                    onClick = { onShareDish(dish) },
+                                                    modifier = Modifier.testTag("dish_share_${dish.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Share,
+                                                        contentDescription = tr("Share dish", "Partilhar", "Partager"),
+                                                        tint = extra.mutedText,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -432,5 +520,16 @@ fun DailyDishScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
+
+    reviewTargetDish?.let { target ->
+        DishReviewBottomSheet(
+            dish = target,
+            existingReviews = dishReviewsByDish[target.id].orEmpty(),
+            onDismiss = { reviewTargetDish = null },
+            onSubmitReview = { rating, comment, recommended, slot ->
+                onSubmitDishReview(target, rating, comment, recommended, slot)
+            }
+        )
     }
 }

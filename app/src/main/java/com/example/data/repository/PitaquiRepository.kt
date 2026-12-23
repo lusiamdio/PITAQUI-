@@ -4,10 +4,12 @@ import com.example.data.local.PitaquiDao
 import com.example.data.local.UserPreferences
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.CorporateRequestEntity
+import com.example.data.model.DishReviewEntity
 import com.example.data.model.FavoriteEntity
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.NotificationEntity
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantEntity
@@ -28,6 +30,7 @@ class PitaquiRepository(
     val reservations: Flow<List<ReservationEntity>> = dao.observeReservations()
     val promotions: Flow<List<PromotionEntity>> = dao.observePromotions()
     val reviews: Flow<List<ReviewEntity>> = dao.observeAllReviews()
+    val dishReviews: Flow<List<DishReviewEntity>> = dao.observeAllDishReviews()
     val favoriteIds: Flow<Set<Long>> = dao.observeFavorites().map { list -> list.map { it.restaurantId }.toSet() }
     val notifications: Flow<List<NotificationEntity>> = dao.observeNotifications()
     val corporateRequests: Flow<List<CorporateRequestEntity>> = dao.observeCorporateRequests()
@@ -61,6 +64,8 @@ class PitaquiRepository(
 
     suspend fun setConsentAccepted(accepted: Boolean) = prefs.setConsentAccepted(accepted)
 
+    suspend fun setTouristMode(enabled: Boolean) = prefs.setTouristMode(enabled)
+
     suspend fun deleteAccount() {
         dao.clearFavorites()
         dao.clearReservations()
@@ -73,8 +78,34 @@ class PitaquiRepository(
         else dao.insertFavorite(FavoriteEntity(restaurantId))
     }
 
-    suspend fun recordRestaurantView(restaurantId: Long) {
+    suspend fun recordRestaurantView(restaurantId: Long, currentPeakCsv: String = "") {
         dao.incrementRestaurantViews(restaurantId)
+        val updated = RankingEngine.recordPeakSlot(currentPeakCsv, RankingEngine.currentHourOfDay())
+        dao.updateRestaurantPeakHours(restaurantId, updated)
+    }
+
+    suspend fun adjustRestaurantLikes(restaurantId: Long, liked: Boolean) {
+        dao.adjustRestaurantLikes(restaurantId, if (liked) 1 else -1)
+    }
+
+    suspend fun incrementRestaurantShares(restaurantId: Long) {
+        dao.incrementRestaurantShares(restaurantId)
+    }
+
+    suspend fun adjustMenuItemLikes(dishId: Long, liked: Boolean) {
+        dao.adjustMenuItemLikes(dishId, if (liked) 1 else -1)
+    }
+
+    suspend fun incrementMenuItemShares(dishId: Long) {
+        dao.incrementMenuItemShares(dishId)
+    }
+
+    suspend fun adjustMenuItemRecommendations(dishId: Long, recommended: Boolean) {
+        dao.adjustMenuItemRecommendations(dishId, if (recommended) 1 else -1)
+    }
+
+    suspend fun submitDishReview(review: DishReviewEntity) {
+        dao.submitDishReviewAtomic(review)
     }
 
     /**
@@ -119,15 +150,20 @@ class PitaquiRepository(
             notes = notes,
             status = ReservationStatus.PENDING.name
         )
-        val id = dao.insertReservation(reservation)
-        dao.insertNotification(
-            NotificationEntity(
-                title = "Pedido de reserva enviado",
-                body = "${restaurant.name} recebeu o pedido $code para $partySize pessoas ($dateLabel às $timeSlot).",
-                category = "Reserva",
-                timeLabel = "Agora"
-            )
+        val notif = NotificationEntity(
+            title = "Pedido de reserva enviado",
+            body = "${restaurant.name} recebeu o pedido $code para $partySize pessoas ($dateLabel às $timeSlot).",
+            category = "Reserva",
+            timeLabel = "Agora"
         )
+        val id = dao.createReservationAtomic(reservation, restaurant.capacity, notif)
+        if (id == null) {
+            val active = dao.getActiveReservationsForSlot(restaurant.id, dateLabel, timeSlot)
+            val remaining = (restaurant.capacity - active.sumOf { it.partySize }).coerceAtLeast(0)
+            return Result.failure(
+                IllegalStateException("Capacidade excedida para as $timeSlot ($remaining lugares disponíveis).")
+            )
+        }
         return Result.success(reservation.copy(id = id))
     }
 
@@ -174,7 +210,7 @@ class PitaquiRepository(
         comment: String
     ) {
         val overall = ((food + service + ambiance + value) / 4.0 * 10.0).roundToInt() / 10.0
-        dao.insertReview(
+        dao.submitReviewAtomic(
             ReviewEntity(
                 restaurantId = restaurantId,
                 authorName = authorName.ifBlank { "Cliente Verificado" },
@@ -187,11 +223,6 @@ class PitaquiRepository(
                 verified = true
             )
         )
-        val visible = dao.getVisibleReviewsForRestaurant(restaurantId)
-        if (visible.isNotEmpty()) {
-            val avg = (visible.map { it.overallRating }.average() * 10.0).roundToInt() / 10.0
-            dao.updateRestaurantRating(restaurantId, avg, visible.size)
-        }
     }
 
     suspend fun toggleFlagReview(review: ReviewEntity, actorRole: String) {

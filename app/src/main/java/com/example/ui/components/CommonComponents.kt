@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.ReservationStatus
 import com.example.data.model.RestaurantEntity
 import com.example.ui.theme.LocalPitaquiColors
@@ -367,6 +368,23 @@ fun RestaurantCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
+                )
+                val bestTimeLabel = RankingEngine.computeBestTimeWindowLabel(restaurant)
+                val langs = RankingEngine.spokenLanguagesList(restaurant)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BestTimeBadge(label = bestTimeLabel)
+                    if (restaurant.isTouristFriendly || langs.size > 1) {
+                        TouristFriendlyChip(languages = langs)
+                    }
+                }
+                EngagementStatPillRow(
+                    viewsCount = restaurant.viewsCount,
+                    likesCount = restaurant.likesCount,
+                    sharesCount = restaurant.sharesCount,
+                    commentsCount = restaurant.reviewCount
                 )
                 if (showActions) {
                     Spacer(Modifier.height(4.dp))

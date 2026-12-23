@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 object RestaurantCategories {
@@ -125,10 +126,28 @@ data class RestaurantEntity(
     val minOrderKz: Int = 0,
     val etaMinutes: Int = 30,
     val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
-    val paymentAccountHint: String = ""
+    val paymentAccountHint: String = "",
+    val likesCount: Int = 0,
+    val sharesCount: Int = 0,
+    val bestTimeToVisit: String = "",
+    val peakHoursCsv: String = "",
+    val isTouristFriendly: Boolean = false,
+    val languagesSpokenCsv: String = "PT",
+    val contractAccepted: Boolean = false,
+    val contractVersion: String = "",
+    val contractAcceptedAtMs: Long = 0L,
+    val documentsStatus: String = "MISSING",
+    val submittedDocsJson: String = "",
+    val adminReviewNote: String = ""
 )
 
-@Entity(tableName = "menu_items")
+@Entity(
+    tableName = "menu_items",
+    indices = [
+        Index(value = ["restaurantId"]),
+        Index(value = ["isDailyDish", "isAvailable"])
+    ]
+)
 data class MenuItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val restaurantId: Long,
@@ -147,7 +166,13 @@ data class MenuItemEntity(
     val dailyDateLabel: String = "Hoje",
     val autoSoldOut: Boolean = true,
     val isExpired: Boolean = false,
-    val viewsCount: Int = 40
+    val viewsCount: Int = 40,
+    val likesCount: Int = 0,
+    val sharesCount: Int = 0,
+    val recommendationsCount: Int = 0,
+    val reviewCount: Int = 0,
+    val rating: Double = 0.0,
+    val isTouristFavorite: Boolean = false
 ) {
     fun computedAvailability(): DailyDishAvailability {
         if (!isAvailable || isExpired || (isDailyDish && dailyStock <= 0)) {
@@ -161,7 +186,13 @@ data class MenuItemEntity(
     }
 }
 
-@Entity(tableName = "reservations")
+@Entity(
+    tableName = "reservations",
+    indices = [
+        Index(value = ["restaurantId", "dateLabel", "timeSlot", "status"]),
+        Index(value = ["createdAt"])
+    ]
+)
 data class ReservationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val code: String,
@@ -180,7 +211,10 @@ data class ReservationEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "promotions")
+@Entity(
+    tableName = "promotions",
+    indices = [Index(value = ["restaurantId", "active"])]
+)
 data class PromotionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val restaurantId: Long,
@@ -194,7 +228,10 @@ data class PromotionEntity(
     val imageKey: String
 )
 
-@Entity(tableName = "reviews")
+@Entity(
+    tableName = "reviews",
+    indices = [Index(value = ["restaurantId", "flagged", "createdAt"])]
+)
 data class ReviewEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val restaurantId: Long,
@@ -210,13 +247,35 @@ data class ReviewEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "dish_reviews",
+    indices = [
+        Index(value = ["dishId", "createdAt"]),
+        Index(value = ["restaurantId", "createdAt"])
+    ]
+)
+data class DishReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dishId: Long,
+    val restaurantId: Long,
+    val authorName: String,
+    val rating: Int,
+    val comment: String,
+    val recommended: Boolean = true,
+    val bestTimeSlot: String = "LUNCH",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "favorites")
 data class FavoriteEntity(
     @PrimaryKey val restaurantId: Long,
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "notifications")
+@Entity(
+    tableName = "notifications",
+    indices = [Index(value = ["isRead", "createdAt"])]
+)
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -227,7 +286,10 @@ data class NotificationEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "corporate_requests")
+@Entity(
+    tableName = "corporate_requests",
+    indices = [Index(value = ["status", "createdAt"])]
+)
 data class CorporateRequestEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val companyName: String,
@@ -243,7 +305,10 @@ data class CorporateRequestEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "audit_logs")
+@Entity(
+    tableName = "audit_logs",
+    indices = [Index(value = ["createdAt"])]
+)
 data class AuditLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val actorRole: String,
@@ -277,7 +342,8 @@ data class UserProfile(
     val darkMode: Boolean = false,
     val currency: String = "AOA",
     val language: String = "",
-    val consentAccepted: Boolean = false
+    val consentAccepted: Boolean = false,
+    val isTouristMode: Boolean = false
 )
 
 data class AiMessage(

@@ -84,8 +84,11 @@ import com.example.data.model.DailyDishAvailability
 import com.example.data.model.LuandaLocations
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.RestaurantCategories
 import com.example.data.model.RestaurantEntity
+import com.example.data.model.RestaurantRankingMode
+import com.example.data.model.ReviewEntity
 import com.example.data.model.UserProfile
 import com.example.location.DeviceCoordinates
 import com.example.location.fetchCurrentCoordinates
@@ -93,7 +96,9 @@ import com.example.location.hasLocationPermission
 import com.example.ui.components.DailyDishHorizontalCard
 import com.example.ui.components.PitaquiBrandLogo
 import com.example.ui.components.RestaurantCard
+import com.example.ui.components.RestaurantRankingBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.TouristModeBanner
 import com.example.ui.components.resolveFoodDrawable
 import com.example.ui.layout.AdaptiveCardRow
 import com.example.ui.layout.LocalWindowSizeClass
@@ -140,11 +145,13 @@ fun HomeScreen(
     restaurants: List<RestaurantEntity>,
     menuItems: List<MenuItemEntity>,
     promotions: List<PromotionEntity>,
+    reviews: List<ReviewEntity> = emptyList(),
     favoriteIds: Set<Long>,
     unreadNotifications: Int,
     profile: UserProfile,
     onSelectLocation: (String) -> Unit,
     onGpsLocationFound: (DeviceCoordinates) -> Unit,
+    onToggleTouristMode: (Boolean) -> Unit = {},
     onSearchClick: () -> Unit,
     onCategoryClick: (String) -> Unit,
     onOpenNotifications: () -> Unit,
@@ -163,6 +170,9 @@ fun HomeScreen(
     var showLocationSheet by remember { mutableStateOf(false) }
     var isFetchingGps by remember { mutableStateOf(false) }
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
+    var rankingMode by remember(profile.isTouristMode) {
+        mutableStateOf(if (profile.isTouristMode) RestaurantRankingMode.TOURIST_PICKS else RestaurantRankingMode.FEATURED)
+    }
 
     val gpsUnavailableMsg = tr(
         "Unable to fetch GPS coordinates. Select your neighborhood manually below.",
@@ -202,17 +212,27 @@ fun HomeScreen(
         }
     }
 
+    val reviewsByRest = remember(reviews) { reviews.filter { !it.flagged }.groupBy { it.restaurantId } }
     val approvedRestaurants = remember(restaurants) {
         restaurants.filter { it.isApproved && !it.isSuspended }
     }
     val dailyDishes = remember(menuItems) {
         menuItems.filter { it.isDailyDish && it.computedAvailability() != DailyDishAvailability.SOLD_OUT }
     }
-    val nearby = remember(approvedRestaurants) {
-        approvedRestaurants.sortedBy { it.distanceKm }.take(4)
+    val rankedRestaurants = remember(approvedRestaurants, rankingMode, reviewsByRest, profile.isTouristMode) {
+        RankingEngine.rankRestaurants(
+            restaurants = approvedRestaurants,
+            mode = rankingMode,
+            reviewsByRestaurant = reviewsByRest,
+            touristModeActive = profile.isTouristMode
+        ).take(6)
     }
-    val popular = remember(approvedRestaurants) {
-        approvedRestaurants.sortedByDescending { it.isSponsored }.take(4)
+    val popular = remember(approvedRestaurants, reviewsByRest) {
+        RankingEngine.rankRestaurants(
+            restaurants = approvedRestaurants,
+            mode = RestaurantRankingMode.MOST_VISITED,
+            reviewsByRestaurant = reviewsByRest
+        ).take(5)
     }
 
     Box(
@@ -340,6 +360,11 @@ fun HomeScreen(
                         )
                     }
                 }
+                TouristModeBanner(
+                    isTouristMode = profile.isTouristMode,
+                    onToggleTouristMode = onToggleTouristMode,
+                    onOpenLanguage = onOpenProfile
+                )
             }
         }
 
@@ -787,17 +812,29 @@ fun HomeScreen(
             }
         }
 
-        // Restaurantes Próximos
+        // Ranked Restaurants
         item {
-            SectionHeader(
-                title = tr("Nearby Restaurants", "Restaurantes Próximos", "Restaurants à proximité"),
-                actionLabel = if (nearby.isNotEmpty()) tr("View map", "Ver mapa", "Voir la carte") else null,
-                onActionClick = onOpenDiscover,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    title = when (rankingMode) {
+                        RestaurantRankingMode.FEATURED -> tr("Featured & Nearby", "Destaques & Próximos", "Sélection & À proximité")
+                        RestaurantRankingMode.MOST_VISITED -> tr("Most Visited", "Mais Visitados", "Les plus visités")
+                        RestaurantRankingMode.LEAST_VISITED -> tr("Hidden Gems (Least Visited)", "Joias Escondidas (Menos Visitados)", "Pépites cachées")
+                        RestaurantRankingMode.BEST_TIME -> tr("Best Time to Visit Now", "Melhor Horário para Visitar", "Meilleur moment pour visiter")
+                        RestaurantRankingMode.TOURIST_PICKS -> tr("Best for Tourists", "Melhores para Turistas", "Idéal pour les touristes")
+                    },
+                    actionLabel = if (rankedRestaurants.isNotEmpty()) tr("View map", "Ver mapa", "Voir la carte") else null,
+                    onActionClick = onOpenDiscover,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                RestaurantRankingBar(
+                    selectedMode = rankingMode,
+                    onSelectMode = { rankingMode = it }
+                )
+            }
         }
 
-        if (nearby.isEmpty()) {
+        if (rankedRestaurants.isEmpty()) {
             item {
                 Surface(
                     modifier = Modifier
@@ -829,7 +866,7 @@ fun HomeScreen(
             }
         } else if (windowSize.isWide) {
             val cols = windowSize.cardColumns
-            items(nearby.chunked(cols), key = { row -> "nearby_row_${row.joinToString("_") { it.id.toString() }}" }) { rowItems ->
+            items(rankedRestaurants.chunked(cols), key = { row -> "nearby_row_${row.joinToString("_") { it.id.toString() }}" }) { rowItems ->
                 AdaptiveCardRow(
                     rowItems = rowItems,
                     columns = cols,
@@ -846,7 +883,7 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(nearby, key = { "nearby_${it.id}" }) { restaurant ->
+            items(rankedRestaurants, key = { "nearby_${it.id}" }) { restaurant ->
                 RestaurantCard(
                     restaurant = restaurant,
                     isFavorite = restaurant.id in favoriteIds,

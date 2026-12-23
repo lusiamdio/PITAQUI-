@@ -58,6 +58,8 @@ service cloud.firestore {
              (!('preferredLocation' in data) || (data.preferredLocation is string && data.preferredLocation.size() <= 100)) &&
              (!('culinaryPreferences' in data) || (data.culinaryPreferences is string && data.culinaryPreferences.size() <= 300)) &&
              (!('currency' in data) || (data.currency in ['AOA', 'USD', 'EUR', 'BRL', 'GBP'])) &&
+             (!('language' in data) || (data.language in ['en', 'pt', 'fr'])) &&
+             (!('touristMode' in data) || data.touristMode is bool) &&
              (!('apdConsentAt' in data) || isValidTimestamp(data.apdConsentAt)) &&
              data.role in ['CONSUMER', 'BUSINESS', 'CORPORATE', 'ADMIN'] &&
              isValidTimestamp(data.createdAt) &&
@@ -110,6 +112,18 @@ service cloud.firestore {
              (!('etaMinutes' in data) || (data.etaMinutes is int && data.etaMinutes >= 5 && data.etaMinutes <= 240)) &&
              (!('paymentMethodsCsv' in data) || (data.paymentMethodsCsv is string && data.paymentMethodsCsv.size() <= 120)) &&
              (!('paymentAccountHint' in data) || (data.paymentAccountHint is string && data.paymentAccountHint.size() <= 160)) &&
+             (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+             (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0)) &&
+             (!('bestTimeToVisit' in data) || (data.bestTimeToVisit is string && data.bestTimeToVisit.size() <= 60)) &&
+             (!('peakHoursCsv' in data) || (data.peakHoursCsv is string && data.peakHoursCsv.size() <= 120)) &&
+             (!('touristFriendly' in data) || data.touristFriendly is bool) &&
+             (!('languagesSpokenCsv' in data) || (data.languagesSpokenCsv is string && data.languagesSpokenCsv.size() <= 40)) &&
+             (!('contractAccepted' in data) || data.contractAccepted is bool) &&
+             (!('contractVersion' in data) || (data.contractVersion is string && data.contractVersion.size() <= 24)) &&
+             (!('contractAcceptedAtMs' in data) || (data.contractAcceptedAtMs is int && data.contractAcceptedAtMs >= 0)) &&
+             (!('documentsStatus' in data) || (data.documentsStatus in ['MISSING', 'PENDING_REVIEW', 'VERIFIED', 'CHANGES_REQUESTED'])) &&
+             (!('submittedDocsJson' in data) || (data.submittedDocsJson is string && data.submittedDocsJson.size() <= 4000)) &&
+             (!('adminReviewNote' in data) || (data.adminReviewNote is string && data.adminReviewNote.size() <= 400)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -134,6 +148,12 @@ service cloud.firestore {
              (!('autoSoldOut' in data) || data.autoSoldOut is bool) &&
              (!('expired' in data) || data.expired is bool) &&
              (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0)) &&
+             (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+             (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0)) &&
+             (!('recommendationsCount' in data) || (data.recommendationsCount is int && data.recommendationsCount >= 0)) &&
+             (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0)) &&
+             (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+             (!('touristFavorite' in data) || data.touristFavorite is bool) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -176,6 +196,34 @@ service cloud.firestore {
       return lat is number && lat >= -90 && lat <= 90 && lng is number && lng >= -180 && lng <= 180;
     }
 
+    function isValidCoordPair(data, latKey, lngKey) {
+      return (!(latKey in data) && !(lngKey in data)) ||
+             ((latKey in data) && (lngKey in data) && isValidLatLng(data[latKey], data[lngKey]));
+    }
+
+    function isValidOrderStatusTransition(fromStatus, toStatus) {
+      return fromStatus == toStatus || (
+        (fromStatus == 'PLACED' && toStatus in ['ACCEPTED', 'OUT_FOR_DELIVERY', 'CANCELLED']) ||
+        (fromStatus == 'ACCEPTED' && toStatus in ['PREPARING', 'OUT_FOR_DELIVERY', 'CANCELLED']) ||
+        (fromStatus == 'PREPARING' && toStatus in ['READY', 'OUT_FOR_DELIVERY', 'CANCELLED']) ||
+        (fromStatus == 'READY' && toStatus in ['OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']) ||
+        (fromStatus == 'OUT_FOR_DELIVERY' && toStatus in ['DELIVERED', 'CANCELLED'])
+      );
+    }
+
+    function isValidPaymentStatusTransition(fromStatus, toStatus) {
+      return fromStatus == toStatus || (
+        (fromStatus == 'PENDING' && toStatus in ['AWAITING_CONFIRMATION', 'PAID']) ||
+        (fromStatus == 'AWAITING_CONFIRMATION' && toStatus in ['PAID', 'PENDING']) ||
+        (fromStatus == 'PAID' && toStatus == 'REFUNDED')
+      );
+    }
+
+    function matchesRestaurantOwnerIfExists(restaurantId, expectedOwnerUid) {
+      return !exists(/databases/$(database)/documents/restaurants/$('rest_' + string(restaurantId))) ||
+             get(/databases/$(database)/documents/restaurants/$('rest_' + string(restaurantId))).data.ownerUid == expectedOwnerUid;
+    }
+
     function isValidOrder(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 &&
@@ -186,8 +234,8 @@ service cloud.firestore {
              data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 32 &&
              data.fulfillmentType in ['DELIVERY', 'PICKUP', 'DINE_IN'] &&
              (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 240)) &&
-             (!('deliveryLat' in data) || !('deliveryLng' in data) || isValidLatLng(data.deliveryLat, data.deliveryLng)) &&
-             (!('restaurantLat' in data) || !('restaurantLng' in data) || isValidLatLng(data.restaurantLat, data.restaurantLng)) &&
+             isValidCoordPair(data, 'deliveryLat', 'deliveryLng') &&
+             isValidCoordPair(data, 'restaurantLat', 'restaurantLng') &&
              data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 1000 &&
              data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 200 &&
              data.subtotalKz is int && data.subtotalKz >= 0 && data.subtotalKz <= 50000000 &&
@@ -199,7 +247,7 @@ service cloud.firestore {
              data.orderStatus in ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'] &&
              (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 100)) &&
              (!('courierPhone' in data) || (data.courierPhone is string && data.courierPhone.size() <= 32)) &&
-             (!('courierLat' in data) || !('courierLng' in data) || isValidLatLng(data.courierLat, data.courierLng)) &&
+             isValidCoordPair(data, 'courierLat', 'courierLng') &&
              data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 240 &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
              isValidTimestamp(data.createdAt) &&
@@ -218,6 +266,50 @@ service cloud.firestore {
              data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 800 &&
              data.flagged is bool &&
              isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDishReview(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.dishId is int && data.dishId > 0 &&
+             data.restaurantId is int && data.restaurantId > 0 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             (!('comment' in data) || (data.comment is string && data.comment.size() <= 600)) &&
+             data.recommended is bool &&
+             data.bestTimeSlot in ['MORNING', 'LUNCH', 'SUNSET', 'DINNER'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.restaurantId is int && data.restaurantId > 0 &&
+             data.restaurantOwnerUid is string && data.restaurantOwnerUid.size() >= 1 && data.restaurantOwnerUid.size() <= 128 &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
+             data.amountKz is int && data.amountKz > 0 && data.amountKz <= 100000000 &&
+             data.method in ['BANK_TRANSFER', 'MULTICAIXA_EXPRESS'] &&
+             data.accountHint is string && data.accountHint.size() >= 6 && data.accountHint.size() <= 120 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.status in ['PENDING', 'APPROVED', 'PAID', 'REJECTED'] &&
+             (!('payoutReference' in data) || (data.payoutReference is string && data.payoutReference.size() <= 100)) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             data.requestedByUid is string && data.requestedByUid.size() >= 1 && data.requestedByUid.size() <= 128 &&
+             (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayoutStatusTransition(fromStatus, toStatus) {
+      return fromStatus == toStatus || (
+        (fromStatus == 'PENDING' && toStatus in ['APPROVED', 'PAID', 'REJECTED']) ||
+        (fromStatus == 'APPROVED' && toStatus in ['PAID', 'REJECTED'])
+      );
+    }
+
+    function isValidCounterStep(oldVal, newVal) {
+      return newVal is int && newVal >= 0 && (
+        newVal == oldVal ||
+        newVal == oldVal + 1 ||
+        (oldVal > 0 && newVal == oldVal - 1)
+      );
     }
 
     function isValidCorporateRequest(data) {
@@ -258,7 +350,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'language', 'touristMode', 'apdConsentAt', 'role', 'createdAt', 'updatedAt']) &&
                        (incoming().role in ['CONSUMER', 'BUSINESS'] || isAdmin()) &&
                        isValidUserProfile(incoming());
 
@@ -268,14 +360,14 @@ service cloud.firestore {
                         incoming().createdAt == existing().createdAt &&
                         (
                           (incoming().role == existing().role &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'language', 'touristMode', 'apdConsentAt', 'updatedAt'])) ||
                           (existing().role == 'CONSUMER' && incoming().role == 'BUSINESS' &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'apdConsentAt', 'role', 'updatedAt']))
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'language', 'touristMode', 'apdConsentAt', 'role', 'updatedAt']))
                         )) ||
                        (isAdmin() &&
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
-                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'role', 'updatedAt']))
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'preferredLocation', 'culinaryPreferences', 'currency', 'language', 'touristMode', 'role', 'updatedAt']))
                      );
 
       allow delete: if isValidId(userId) && isOwner(userId);
@@ -308,17 +400,26 @@ service cloud.firestore {
                        incoming().suspended == false &&
                        incoming().sponsored == false &&
                        incoming().keys().hasAll(['numericId', 'ownerUid', 'name', 'category', 'open', 'sponsored', 'approved', 'suspended', 'capacity', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['numericId', 'ownerUid', 'name', 'ownerName', 'phone', 'email', 'nif', 'province', 'municipality', 'neighborhood', 'address', 'latitude', 'longitude', 'category', 'specialty', 'description', 'openingHours', 'priceBand', 'avgPriceKz', 'rating', 'reviewCount', 'open', 'sponsored', 'approved', 'suspended', 'imageKey', 'capacity', 'subscriptionPlan', 'viewsCount', 'storefrontTheme', 'tagline', 'announcement', 'brandColorHex', 'acceptsDelivery', 'acceptsPickup', 'deliveryFeeKz', 'minOrderKz', 'etaMinutes', 'paymentMethodsCsv', 'paymentAccountHint', 'likesCount', 'sharesCount', 'bestTimeToVisit', 'peakHoursCsv', 'touristFriendly', 'languagesSpokenCsv', 'contractAccepted', 'contractVersion', 'contractAcceptedAtMs', 'documentsStatus', 'submittedDocsJson', 'adminReviewNote', 'createdAt', 'updatedAt']) &&
+                       (!('documentsStatus' in incoming()) || incoming().documentsStatus in ['MISSING', 'PENDING_REVIEW']) &&
                        isValidRestaurant(incoming());
 
       allow update: if isSignedIn() && isValidId(restaurantId) && isValidRestaurant(incoming()) &&
                        incoming().ownerUid == existing().ownerUid &&
                        incoming().numericId == existing().numericId &&
                        incoming().createdAt == existing().createdAt && (
-                         isAdmin() ||
+                         (isAdmin() &&
+                          (incoming().approved != true || (incoming().contractAccepted == true && incoming().submittedDocsJson != ''))) ||
                          (existing().ownerUid == request.auth.uid &&
                           incoming().approved == existing().approved &&
                           incoming().suspended == existing().suspended &&
-                          incoming().sponsored == existing().sponsored)
+                          incoming().sponsored == existing().sponsored &&
+                          (!('documentsStatus' in incoming()) || incoming().documentsStatus == existing().documentsStatus || incoming().documentsStatus == 'PENDING_REVIEW')) ||
+                         (existing().approved == true && existing().suspended == false &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'likesCount', 'sharesCount', 'peakHoursCsv', 'updatedAt']) &&
+                          isValidCounterStep(existing().get('viewsCount', 0), incoming().get('viewsCount', 0)) &&
+                          isValidCounterStep(existing().get('likesCount', 0), incoming().get('likesCount', 0)) &&
+                          isValidCounterStep(existing().get('sharesCount', 0), incoming().get('sharesCount', 0)))
                        );
 
       allow delete: if isValidId(restaurantId) && isAdmin();
@@ -332,13 +433,20 @@ service cloud.firestore {
       allow create: if isBusinessOrAdmin() && isValidId(itemId) &&
                        incoming().ownerUid == request.auth.uid &&
                        incoming().keys().hasAll(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'category', 'name', 'priceKz', 'available', 'dailyDish', 'dailyStock', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'category', 'name', 'description', 'priceKz', 'available', 'ingredients', 'allergens', 'imageKey', 'dailyDish', 'dailyStock', 'dailyTimeWindow', 'dailyDateLabel', 'autoSoldOut', 'expired', 'viewsCount', 'likesCount', 'sharesCount', 'recommendationsCount', 'reviewCount', 'rating', 'touristFavorite', 'createdAt', 'updatedAt']) &&
                        isValidMenuItem(incoming());
 
       allow update: if isSignedIn() && isValidId(itemId) && isValidMenuItem(incoming()) &&
                        incoming().ownerUid == existing().ownerUid &&
                        incoming().numericId == existing().numericId &&
-                       incoming().createdAt == existing().createdAt &&
-                       (isAdmin() || existing().ownerUid == request.auth.uid);
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         existing().ownerUid == request.auth.uid ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'sharesCount', 'recommendationsCount', 'updatedAt']) &&
+                          isValidCounterStep(existing().get('likesCount', 0), incoming().get('likesCount', 0)) &&
+                          isValidCounterStep(existing().get('sharesCount', 0), incoming().get('sharesCount', 0)) &&
+                          isValidCounterStep(existing().get('recommendationsCount', 0), incoming().get('recommendationsCount', 0)))
+                       );
 
       allow delete: if isValidId(itemId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
     }
@@ -351,6 +459,7 @@ service cloud.firestore {
       allow create: if isBusinessOrAdmin() && isValidId(promoId) &&
                        incoming().ownerUid == request.auth.uid &&
                        incoming().keys().hasAll(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'title', 'discountLabel', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['numericId', 'ownerUid', 'restaurantId', 'restaurantName', 'title', 'subtitle', 'promoType', 'discountLabel', 'validUntil', 'active', 'imageKey', 'createdAt', 'updatedAt']) &&
                        isValidPromotion(incoming());
 
       allow update: if isSignedIn() && isValidId(promoId) && isValidPromotion(incoming()) &&
@@ -380,6 +489,7 @@ service cloud.firestore {
                        incoming().status == 'PENDING' &&
                        incoming().keys().hasAll(['userId', 'code', 'restaurantId', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'code', 'restaurantId', 'restaurantOwnerUid', 'restaurantName', 'guestName', 'guestPhone', 'dateLabel', 'timeSlot', 'partySize', 'notes', 'status', 'proposedTimeSlot', 'createdAt', 'updatedAt']) &&
+                       (!('restaurantOwnerUid' in incoming()) || incoming().restaurantOwnerUid == '' || matchesRestaurantOwnerIfExists(incoming().restaurantId, incoming().restaurantOwnerUid)) &&
                        isValidReservation(incoming());
 
       allow update: if isSignedIn() && isValidId(reservationId) && isValidReservation(incoming()) && (
@@ -393,6 +503,7 @@ service cloud.firestore {
                        ('restaurantOwnerUid' in existing() &&
                         existing().restaurantOwnerUid != '' &&
                         existing().restaurantOwnerUid == request.auth.uid &&
+                        !(existing().status in ['COMPLETED', 'CANCELLED', 'NO_SHOW']) &&
                         incoming().userId == existing().userId &&
                         incoming().restaurantOwnerUid == existing().restaurantOwnerUid &&
                         incoming().createdAt == existing().createdAt &&
@@ -420,6 +531,8 @@ service cloud.firestore {
                        incoming().orderStatus == 'PLACED' &&
                        incoming().paymentStatus in ['PENDING', 'AWAITING_CONFIRMATION'] &&
                        incoming().keys().hasAll(['userId', 'orderCode', 'restaurantId', 'restaurantOwnerUid', 'restaurantName', 'customerName', 'customerPhone', 'fulfillmentType', 'itemsSummary', 'itemCount', 'subtotalKz', 'deliveryFeeKz', 'totalKz', 'paymentMethod', 'paymentStatus', 'orderStatus', 'etaMinutes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'orderCode', 'restaurantId', 'restaurantOwnerUid', 'restaurantName', 'customerName', 'customerPhone', 'fulfillmentType', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'restaurantLat', 'restaurantLng', 'itemsSummary', 'itemCount', 'subtotalKz', 'deliveryFeeKz', 'totalKz', 'paymentMethod', 'paymentStatus', 'paymentReference', 'orderStatus', 'courierName', 'courierPhone', 'courierLat', 'courierLng', 'etaMinutes', 'notes', 'createdAt', 'updatedAt']) &&
+                       (incoming().restaurantOwnerUid == '' || matchesRestaurantOwnerIfExists(incoming().restaurantId, incoming().restaurantOwnerUid)) &&
                        isValidOrder(incoming());
 
       allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) &&
@@ -433,6 +546,8 @@ service cloud.firestore {
                          isAdmin() ||
                          (existing().restaurantOwnerUid != '' &&
                           existing().restaurantOwnerUid == request.auth.uid &&
+                          isValidOrderStatusTransition(existing().orderStatus, incoming().orderStatus) &&
+                          isValidPaymentStatusTransition(existing().paymentStatus, incoming().paymentStatus) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'courierName', 'courierPhone', 'courierLat', 'courierLng', 'etaMinutes', 'updatedAt'])) ||
                          (existing().userId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['paymentReference', 'paymentStatus', 'orderStatus', 'updatedAt']) &&
@@ -461,6 +576,52 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['flagged']);
 
       allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- Dish Reviews & Recommendations (public read, signed-in create) ---
+    match /dish_reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+
+      allow create: if isSignedIn() && isValidId(reviewId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'dishId', 'restaurantId', 'authorName', 'rating', 'recommended', 'bestTimeSlot', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'dishId', 'restaurantId', 'authorName', 'rating', 'comment', 'recommended', 'bestTimeSlot', 'createdAt']) &&
+                       isValidDishReview(incoming());
+
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- Restaurant Payout Requests (owner create/read, admin review/approve/pay) ---
+    match /payout_requests/{payoutId} {
+      allow get: if isValidId(payoutId) && isSignedIn() && (
+        existing().restaurantOwnerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.restaurantOwnerUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isBusinessOrAdmin() && isValidId(payoutId) &&
+                       incoming().restaurantOwnerUid == request.auth.uid &&
+                       incoming().requestedByUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['restaurantId', 'restaurantOwnerUid', 'restaurantName', 'amountKz', 'method', 'accountHint', 'status', 'requestedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['restaurantId', 'restaurantOwnerUid', 'restaurantName', 'amountKz', 'method', 'accountHint', 'notes', 'status', 'payoutReference', 'adminNote', 'requestedByUid', 'reviewedByUid', 'createdAt', 'updatedAt']) &&
+                       matchesRestaurantOwnerIfExists(incoming().restaurantId, request.auth.uid) &&
+                       isValidPayoutRequest(incoming());
+
+      allow update: if isSignedIn() && isValidId(payoutId) && isAdmin() &&
+                       isValidPayoutRequest(incoming()) &&
+                       incoming().restaurantOwnerUid == existing().restaurantOwnerUid &&
+                       incoming().restaurantId == existing().restaurantId &&
+                       incoming().amountKz == existing().amountKz &&
+                       incoming().requestedByUid == existing().requestedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidPayoutStatusTransition(existing().status, incoming().status) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payoutReference', 'adminNote', 'reviewedByUid', 'updatedAt']);
+
+      allow delete: if false;
     }
 
     // --- Corporate B2B Requests (requester or admin only) ---

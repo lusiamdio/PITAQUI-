@@ -5,9 +5,12 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
+import kotlin.math.roundToInt
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.CorporateRequestEntity
+import com.example.data.model.DishReviewEntity
 import com.example.data.model.FavoriteEntity
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.NotificationEntity
@@ -38,6 +41,15 @@ interface PitaquiDao {
 
     @Query("UPDATE restaurants SET rating = :rating, reviewCount = :count WHERE id = :id")
     suspend fun updateRestaurantRating(id: Long, rating: Double, count: Int)
+
+    @Query("UPDATE restaurants SET likesCount = MAX(0, likesCount + :delta) WHERE id = :id")
+    suspend fun adjustRestaurantLikes(id: Long, delta: Int)
+
+    @Query("UPDATE restaurants SET sharesCount = sharesCount + 1 WHERE id = :id")
+    suspend fun incrementRestaurantShares(id: Long)
+
+    @Query("UPDATE restaurants SET peakHoursCsv = :peakHoursCsv WHERE id = :id")
+    suspend fun updateRestaurantPeakHours(id: Long, peakHoursCsv: String)
 
     // Menu Items & Daily Dishes
     @Query("SELECT * FROM menu_items ORDER BY isDailyDish DESC, priceKz ASC")
@@ -103,6 +115,39 @@ interface PitaquiDao {
     @Delete
     suspend fun deleteReview(review: ReviewEntity)
 
+    // Dish Reviews & Engagement
+    @Query("SELECT * FROM dish_reviews ORDER BY createdAt DESC")
+    fun observeAllDishReviews(): Flow<List<DishReviewEntity>>
+
+    @Query("SELECT * FROM dish_reviews WHERE dishId = :dishId ORDER BY createdAt DESC")
+    suspend fun getDishReviewsForDish(dishId: Long): List<DishReviewEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDishReview(review: DishReviewEntity): Long
+
+    @Query("UPDATE menu_items SET likesCount = MAX(0, likesCount + :delta) WHERE id = :id")
+    suspend fun adjustMenuItemLikes(id: Long, delta: Int)
+
+    @Query("UPDATE menu_items SET sharesCount = sharesCount + 1 WHERE id = :id")
+    suspend fun incrementMenuItemShares(id: Long)
+
+    @Query("UPDATE menu_items SET recommendationsCount = MAX(0, recommendationsCount + :delta) WHERE id = :id")
+    suspend fun adjustMenuItemRecommendations(id: Long, delta: Int)
+
+    @Query("UPDATE menu_items SET rating = :rating, reviewCount = :count, recommendationsCount = :recommends WHERE id = :id")
+    suspend fun updateMenuItemStats(id: Long, rating: Double, count: Int, recommends: Int)
+
+    @Transaction
+    suspend fun submitDishReviewAtomic(review: DishReviewEntity) {
+        insertDishReview(review)
+        val all = getDishReviewsForDish(review.dishId)
+        if (all.isNotEmpty()) {
+            val avg = (all.map { it.rating.toDouble() }.average() * 10.0).roundToInt() / 10.0
+            val recs = all.count { it.recommended }
+            updateMenuItemStats(review.dishId, avg, all.size, recs)
+        }
+    }
+
     // Favorites
     @Query("SELECT * FROM favorites")
     fun observeFavorites(): Flow<List<FavoriteEntity>>
@@ -165,4 +210,34 @@ interface PitaquiDao {
 
     @Query("DELETE FROM notifications")
     suspend fun clearNotifications()
+
+    @Transaction
+    suspend fun createReservationAtomic(
+        reservation: ReservationEntity,
+        maxCapacity: Int,
+        notification: NotificationEntity
+    ): Long? {
+        val active = getActiveReservationsForSlot(
+            reservation.restaurantId,
+            reservation.dateLabel,
+            reservation.timeSlot
+        )
+        val reservedSeats = active.sumOf { it.partySize }
+        if (reservedSeats + reservation.partySize > maxCapacity) {
+            return null
+        }
+        val id = insertReservation(reservation)
+        insertNotification(notification)
+        return id
+    }
+
+    @Transaction
+    suspend fun submitReviewAtomic(review: ReviewEntity) {
+        insertReview(review)
+        val visible = getVisibleReviewsForRestaurant(review.restaurantId)
+        if (visible.isNotEmpty()) {
+            val avg = (visible.map { it.overallRating }.average() * 10.0).roundToInt() / 10.0
+            updateRestaurantRating(review.restaurantId, avg, visible.size)
+        }
+    }
 }

@@ -59,10 +59,14 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.PromotionEntity
+import com.example.data.model.RankingEngine
 import com.example.data.model.RestaurantCategories
 import com.example.data.model.RestaurantEntity
+import com.example.data.model.RestaurantRankingMode
+import com.example.data.model.ReviewEntity
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.RestaurantCard
+import com.example.ui.components.RestaurantRankingBar
 import com.example.ui.layout.AdaptiveCardRow
 import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
@@ -74,6 +78,8 @@ fun DiscoverScreen(
     restaurants: List<RestaurantEntity>,
     menuItems: List<MenuItemEntity>,
     promotions: List<PromotionEntity>,
+    reviews: List<ReviewEntity> = emptyList(),
+    isTouristMode: Boolean = false,
     favoriteIds: Set<Long>,
     searchQuery: String,
     selectedCategory: String,
@@ -87,18 +93,23 @@ fun DiscoverScreen(
     val windowSize = LocalWindowSizeClass.current
     var isMapView by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf("Próximo de mim") }
+    var rankingMode by remember(isTouristMode) {
+        mutableStateOf(if (isTouristMode) RestaurantRankingMode.TOURIST_PICKS else RestaurantRankingMode.FEATURED)
+    }
     var selectedMapRestaurantId by remember { mutableStateOf<Long?>(null) }
 
     val quickFilters = listOf(
         "Próximo de mim",
         "Aberto agora",
+        "Turistas",
         "Menor preço",
         "Mais bem avaliados",
         "Prato do dia",
         "Promoções"
     )
+    val reviewsByRest = remember(reviews) { reviews.filter { !it.flagged }.groupBy { it.restaurantId } }
 
-    val filtered = remember(restaurants, menuItems, promotions, searchQuery, selectedCategory, activeFilter) {
+    val filtered = remember(restaurants, menuItems, promotions, reviewsByRest, searchQuery, selectedCategory, activeFilter, rankingMode, isTouristMode) {
         val dailyRestIds = menuItems
             .filter { it.isDailyDish && it.computedAvailability() != DailyDishAvailability.SOLD_OUT }
             .map { it.restaurantId }.toSet()
@@ -123,6 +134,7 @@ fun DiscoverScreen(
             .filter { r ->
                 when (activeFilter) {
                     "Aberto agora" -> r.isOpen
+                    "Turistas" -> r.isTouristFriendly || RankingEngine.spokenLanguagesList(r).size > 1
                     "Prato do dia" -> r.id in dailyRestIds
                     "Promoções" -> r.id in promoRestIds
                     else -> true
@@ -132,7 +144,12 @@ fun DiscoverScreen(
                 when (activeFilter) {
                     "Menor preço" -> list.sortedBy { it.avgPriceKz }
                     "Mais bem avaliados" -> list.sortedByDescending { it.rating }
-                    else -> list.sortedBy { it.distanceKm }
+                    else -> RankingEngine.rankRestaurants(
+                        restaurants = list,
+                        mode = rankingMode,
+                        reviewsByRestaurant = reviewsByRest,
+                        touristModeActive = isTouristMode
+                    )
                 }
             }
     }
@@ -140,6 +157,7 @@ fun DiscoverScreen(
     val quickFilterLabels = mapOf(
         "Próximo de mim" to tr("Near me", "Próximo de mim", "Près de moi"),
         "Aberto agora" to tr("Open now", "Aberto agora", "Ouvert"),
+        "Turistas" to tr("Tourist-friendly", "Para turistas", "Touristes"),
         "Menor preço" to tr("Lowest price", "Menor preço", "Prix croissant"),
         "Mais bem avaliados" to tr("Top rated", "Mais bem avaliados", "Mieux notés"),
         "Prato do dia" to tr("Daily dish", "Prato do dia", "Plat du jour"),
@@ -207,6 +225,13 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        // Ranking selector (Most Visited, Hidden Gems, Best Time, Tourist Picks)
+        RestaurantRankingBar(
+            selectedMode = rankingMode,
+            onSelectMode = { rankingMode = it },
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
 
         // Quick filters
         LazyRow(

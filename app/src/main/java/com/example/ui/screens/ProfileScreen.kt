@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
@@ -89,6 +90,7 @@ fun ProfileScreen(
     onUpdateProfile: (name: String, email: String, phone: String, loc: String, prefs: String) -> Unit,
     onToggleNotificationPrefs: (res: Boolean, daily: Boolean, promos: Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
+    onToggleTouristMode: (Boolean) -> Unit = {},
     onSelectCurrency: (CurrencyCode) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onDeleteAccount: () -> Unit,
@@ -447,6 +449,39 @@ fun ProfileScreen(
                                 modifier = Modifier.testTag("currency_chip_${code.name}")
                             )
                         }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Explore, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text(tr("Tourist Guide Mode", "Modo Guia Turístico", "Mode Guide Touristique"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    tr(
+                                        "Highlights EN/PT/FR venues, best visit hours & local favorites",
+                                        "Destaca locais EN/PT/FR, melhores horários e favoritos locais",
+                                        "Met en avant les lieux EN/PT/FR, horaires idéaux et spécialités"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = profile.isTouristMode,
+                            onCheckedChange = onToggleTouristMode,
+                            modifier = Modifier.testTag("profile_tourist_mode_switch")
+                        )
                     }
 
                     HorizontalDivider()

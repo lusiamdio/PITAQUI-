@@ -3,7 +3,11 @@ package com.example.data.repository
 import android.content.Context
 import androidx.annotation.Keep
 import com.example.R
+import com.example.data.model.DishReviewEntity
 import com.example.data.model.MenuItemEntity
+import com.example.data.model.PayoutMethod
+import com.example.data.model.PayoutRequest
+import com.example.data.model.PayoutStatus
 import com.example.data.model.PromotionEntity
 import com.example.data.model.RestaurantEntity
 import com.example.data.model.ReviewEntity
@@ -74,6 +78,18 @@ data class CloudRestaurant(
     val etaMinutes: Long = 30L,
     val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
     val paymentAccountHint: String = "",
+    val likesCount: Long = 0L,
+    val sharesCount: Long = 0L,
+    val bestTimeToVisit: String = "",
+    val peakHoursCsv: String = "",
+    val touristFriendly: Boolean = false,
+    val languagesSpokenCsv: String = "PT",
+    val contractAccepted: Boolean = false,
+    val contractVersion: String = "",
+    val contractAcceptedAtMs: Long = 0L,
+    val documentsStatus: String = "MISSING",
+    val submittedDocsJson: String = "",
+    val adminReviewNote: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -119,7 +135,19 @@ data class CloudRestaurant(
         minOrderKz = minOrderKz.toInt().coerceAtLeast(0),
         etaMinutes = etaMinutes.toInt().coerceIn(5, 240),
         paymentMethodsCsv = paymentMethodsCsv,
-        paymentAccountHint = paymentAccountHint
+        paymentAccountHint = paymentAccountHint,
+        likesCount = likesCount.toInt().coerceAtLeast(0),
+        sharesCount = sharesCount.toInt().coerceAtLeast(0),
+        bestTimeToVisit = bestTimeToVisit,
+        peakHoursCsv = peakHoursCsv,
+        isTouristFriendly = touristFriendly,
+        languagesSpokenCsv = languagesSpokenCsv.ifBlank { "PT" },
+        contractAccepted = contractAccepted,
+        contractVersion = contractVersion,
+        contractAcceptedAtMs = contractAcceptedAtMs,
+        documentsStatus = documentsStatus.ifBlank { "MISSING" },
+        submittedDocsJson = submittedDocsJson,
+        adminReviewNote = adminReviewNote
     )
 }
 
@@ -146,6 +174,12 @@ data class CloudMenuItem(
     val autoSoldOut: Boolean = true,
     val expired: Boolean = false,
     val viewsCount: Long = 0L,
+    val likesCount: Long = 0L,
+    val sharesCount: Long = 0L,
+    val recommendationsCount: Long = 0L,
+    val reviewCount: Long = 0L,
+    val rating: Double = 0.0,
+    val touristFavorite: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -167,7 +201,13 @@ data class CloudMenuItem(
         dailyDateLabel = dailyDateLabel,
         autoSoldOut = autoSoldOut,
         isExpired = expired,
-        viewsCount = viewsCount.toInt()
+        viewsCount = viewsCount.toInt(),
+        likesCount = likesCount.toInt().coerceAtLeast(0),
+        sharesCount = sharesCount.toInt().coerceAtLeast(0),
+        recommendationsCount = recommendationsCount.toInt().coerceAtLeast(0),
+        reviewCount = reviewCount.toInt().coerceAtLeast(0),
+        rating = rating,
+        isTouristFavorite = touristFavorite
     )
 }
 
@@ -232,6 +272,71 @@ data class CloudReview(
         verified = true,
         flagged = flagged,
         createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudDishReview(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val dishId: Long = 0L,
+    val restaurantId: Long = 0L,
+    val authorName: String = "",
+    val rating: Long = 5L,
+    val comment: String = "",
+    val recommended: Boolean = true,
+    val bestTimeSlot: String = "LUNCH",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toEntity(): DishReviewEntity = DishReviewEntity(
+        id = abs(id.hashCode().toLong()).coerceAtLeast(1L),
+        dishId = dishId,
+        restaurantId = restaurantId,
+        authorName = authorName,
+        rating = rating.toInt().coerceIn(1, 5),
+        comment = comment,
+        recommended = recommended,
+        bestTimeSlot = bestTimeSlot.ifBlank { "LUNCH" },
+        createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudPayoutRequest(
+    @DocumentId val id: String = "",
+    val restaurantId: Long = 0L,
+    val restaurantOwnerUid: String = "",
+    val restaurantName: String = "",
+    val amountKz: Long = 0L,
+    val method: String = PayoutMethod.BANK_TRANSFER.name,
+    val accountHint: String = "",
+    val notes: String = "",
+    val status: String = PayoutStatus.PENDING.name,
+    val payoutReference: String = "",
+    val adminNote: String = "",
+    val requestedByUid: String = "",
+    val reviewedByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toModel(): PayoutRequest = PayoutRequest(
+        id = id,
+        restaurantId = restaurantId,
+        restaurantOwnerUid = restaurantOwnerUid,
+        restaurantName = restaurantName,
+        amountKz = amountKz.toInt().coerceAtLeast(0),
+        method = PayoutMethod.fromRaw(method),
+        accountHint = accountHint,
+        notes = notes,
+        status = PayoutStatus.fromRaw(status),
+        payoutReference = payoutReference,
+        adminNote = adminNote,
+        requestedByUid = requestedByUid,
+        reviewedByUid = reviewedByUid,
+        createdAtMs = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+        updatedAtMs = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
     )
 }
 
@@ -406,7 +511,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "storefrontTheme" to entity.storefrontTheme,
                 "tagline" to entity.tagline.trim().take(140),
                 "announcement" to entity.announcement.trim().take(200),
-                "brandColorHex" to entity.brandColorHex.take(7).ifBlank { "#FF6B2C" },
+                "brandColorHex" to sanitizeBrandHex(entity.brandColorHex),
                 "acceptsDelivery" to entity.acceptsDelivery,
                 "acceptsPickup" to entity.acceptsPickup,
                 "deliveryFeeKz" to entity.deliveryFeeKz.coerceIn(0, 500000),
@@ -414,6 +519,18 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "etaMinutes" to entity.etaMinutes.coerceIn(5, 240),
                 "paymentMethodsCsv" to entity.paymentMethodsCsv.take(120),
                 "paymentAccountHint" to entity.paymentAccountHint.trim().take(160),
+                "likesCount" to 0,
+                "sharesCount" to 0,
+                "bestTimeToVisit" to entity.bestTimeToVisit.trim().take(60),
+                "peakHoursCsv" to entity.peakHoursCsv.trim().take(120),
+                "touristFriendly" to entity.isTouristFriendly,
+                "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "PT" }.take(40),
+                "contractAccepted" to entity.contractAccepted,
+                "contractVersion" to entity.contractVersion.trim().take(24),
+                "contractAcceptedAtMs" to entity.contractAcceptedAtMs.coerceAtLeast(0L),
+                "documentsStatus" to if (entity.contractAccepted && entity.submittedDocsJson.isNotBlank()) "PENDING_REVIEW" else "MISSING",
+                "submittedDocsJson" to entity.submittedDocsJson.take(4000),
+                "adminReviewNote" to "",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -450,6 +567,9 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                     "etaMinutes" to entity.etaMinutes.coerceIn(5, 240),
                     "paymentMethodsCsv" to entity.paymentMethodsCsv.take(120),
                     "paymentAccountHint" to entity.paymentAccountHint.trim().take(160),
+                    "bestTimeToVisit" to entity.bestTimeToVisit.trim().take(60),
+                    "touristFriendly" to entity.isTouristFriendly,
+                    "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "PT" }.take(40),
                     "open" to entity.isOpen,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -500,6 +620,276 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun submitPartnerContractAndDocs(
+        numericId: Long,
+        contractVersion: String,
+        contractAcceptedAtMs: Long,
+        submittedDocsJson: String
+    ): Result<Unit> {
+        val path = "restaurants/rest_$numericId"
+        return try {
+            requireUid()
+            db.document(path).update(
+                mapOf(
+                    "contractAccepted" to true,
+                    "contractVersion" to contractVersion.take(24),
+                    "contractAcceptedAtMs" to contractAcceptedAtMs.coerceAtLeast(1L),
+                    "submittedDocsJson" to submittedDocsJson.take(4000),
+                    "documentsStatus" to "PENDING_REVIEW",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminReviewRestaurantContract(
+        numericId: Long,
+        approveAndPublish: Boolean,
+        documentsStatus: String,
+        adminNote: String
+    ): Result<Unit> {
+        val path = "restaurants/rest_$numericId"
+        return try {
+            requireUid()
+            val payload = mutableMapOf<String, Any>(
+                "documentsStatus" to documentsStatus.take(32),
+                "adminReviewNote" to adminNote.trim().take(400),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (approveAndPublish) {
+                payload["approved"] = true
+                payload["suspended"] = false
+            }
+            db.document(path).update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adjustRestaurantEngagement(
+        numericId: Long,
+        likeDelta: Int = 0,
+        shareIncrement: Boolean = false,
+        viewIncrement: Boolean = false,
+        peakHoursCsv: String? = null
+    ): Result<Unit> {
+        val path = "restaurants/rest_$numericId"
+        return try {
+            requireUid()
+            val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+            if (likeDelta != 0) updates["likesCount"] = FieldValue.increment(likeDelta.coerceIn(-1, 1).toLong())
+            if (shareIncrement) updates["sharesCount"] = FieldValue.increment(1L)
+            if (viewIncrement) updates["viewsCount"] = FieldValue.increment(1L)
+            if (peakHoursCsv != null) updates["peakHoursCsv"] = peakHoursCsv.take(120)
+            db.document(path).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adjustMenuItemEngagement(
+        numericId: Long,
+        likeDelta: Int = 0,
+        shareIncrement: Boolean = false,
+        recommendDelta: Int = 0
+    ): Result<Unit> {
+        val path = "menu_items/item_$numericId"
+        return try {
+            requireUid()
+            val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+            if (likeDelta != 0) updates["likesCount"] = FieldValue.increment(likeDelta.coerceIn(-1, 1).toLong())
+            if (shareIncrement) updates["sharesCount"] = FieldValue.increment(1L)
+            if (recommendDelta != 0) updates["recommendationsCount"] = FieldValue.increment(recommendDelta.coerceIn(-1, 1).toLong())
+            db.document(path).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDishReviews(): Flow<List<DishReviewEntity>> = flow {
+        val path = "dish_reviews"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudDishReview::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { it.toEntity() }
+                }
+                .catch { error ->
+                    unwrapFirestoreFlowError(error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun createDishReview(review: DishReviewEntity): Result<Unit> {
+        val path = "dish_reviews"
+        return try {
+            val uid = requireUid()
+            db.collection(path).document().set(
+                mapOf(
+                    "userId" to uid,
+                    "dishId" to review.dishId,
+                    "restaurantId" to review.restaurantId,
+                    "authorName" to review.authorName.trim().take(100),
+                    "rating" to review.rating.coerceIn(1, 5),
+                    "comment" to review.comment.trim().take(600),
+                    "recommended" to review.recommended,
+                    "bestTimeSlot" to review.bestTimeSlot.take(16),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeRestaurantPayouts(ownerUid: String): Flow<List<PayoutRequest>> = flow {
+        if (ownerUid.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "payout_requests"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("restaurantOwnerUid", ownerUid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudPayoutRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { it.toModel() }
+                        .sortedByDescending { it.createdAtMs }
+                }
+                .catch { error ->
+                    unwrapFirestoreFlowError(error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    fun observeAllPayoutsForAdmin(): Flow<List<PayoutRequest>> = flow {
+        val path = "payout_requests"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudPayoutRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { it.toModel() }
+                        .sortedByDescending { it.createdAtMs }
+                }
+                .catch { error ->
+                    unwrapFirestoreFlowError(error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun createPayoutRequest(
+        restaurant: RestaurantEntity,
+        amountKz: Int,
+        method: PayoutMethod,
+        accountHint: String,
+        notes: String
+    ): Result<String> {
+        val path = "payout_requests"
+        return try {
+            val uid = requireUid()
+            require(amountKz > 0) { "Amount must be greater than zero." }
+            val ref = db.collection(path).document()
+            ref.set(
+                mapOf(
+                    "restaurantId" to restaurant.id,
+                    "restaurantOwnerUid" to uid,
+                    "restaurantName" to restaurant.name.trim().take(120),
+                    "amountKz" to amountKz,
+                    "method" to method.name,
+                    "accountHint" to accountHint.trim().take(120),
+                    "notes" to notes.trim().take(300),
+                    "status" to PayoutStatus.PENDING.name,
+                    "payoutReference" to "",
+                    "adminNote" to "",
+                    "requestedByUid" to uid,
+                    "reviewedByUid" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(ref.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdatePayoutStatus(
+        payoutId: String,
+        newStatus: PayoutStatus,
+        payoutReference: String,
+        adminNote: String
+    ): Result<Unit> {
+        val path = "payout_requests/$payoutId"
+        return try {
+            val uid = requireUid()
+            db.document(path).update(
+                mapOf(
+                    "status" to newStatus.name,
+                    "payoutReference" to payoutReference.trim().take(100),
+                    "adminNote" to adminNote.trim().take(300),
+                    "reviewedByUid" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTouristModePreference(enabled: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Não autenticado"))
+        val path = "users/$uid"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "touristMode" to enabled,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun createMenuItem(item: MenuItemEntity): Result<Long> {
         val path = "menu_items"
         return try {
@@ -525,6 +915,12 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "autoSoldOut" to item.autoSoldOut,
                 "expired" to item.isExpired,
                 "viewsCount" to 0,
+                "likesCount" to 0,
+                "sharesCount" to 0,
+                "recommendationsCount" to 0,
+                "reviewCount" to 0,
+                "rating" to 0.0,
+                "touristFavorite" to item.isTouristFavorite,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -636,6 +1032,31 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun updateLanguagePreference(language: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Não autenticado"))
+        val safeLang = language.lowercase().takeIf { it in setOf("en", "pt", "fr") } ?: "en"
+        val path = "users/$uid"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "language" to safeLang,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun sanitizeBrandHex(raw: String): String {
+        val clean = raw.trim()
+        return if (Regex("^#[0-9A-Fa-f]{6}$").matches(clean)) clean.uppercase() else "#FF6B2C"
     }
 
     suspend fun recordConsent(): Result<Unit> {
