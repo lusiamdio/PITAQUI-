@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
@@ -52,10 +53,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.location.openGoogleMapsDirections
+import com.example.location.openGoogleMapsPlace
 import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.PromotionEntity
@@ -385,8 +389,22 @@ private fun DiscoverMapPane(
     onReserveClick: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val extra = LocalPitaquiColors.current
     val activeRest = filtered.find { it.id == selectedMapRestaurantId } ?: filtered.first()
+    val coords = remember(filtered) {
+        filtered.mapNotNull { r ->
+            if (r.latitude != 0.0 && r.longitude != 0.0) r.latitude to r.longitude else null
+        }
+    }
+    val hasGpsBounds = coords.size >= 2
+    val minLat = coords.minOfOrNull { it.first } ?: -8.98
+    val maxLat = coords.maxOfOrNull { it.first } ?: -8.76
+    val minLng = coords.minOfOrNull { it.second } ?: 13.15
+    val maxLng = coords.maxOfOrNull { it.second } ?: 13.38
+    val latSpan = (maxLat - minLat).coerceAtLeast(0.02)
+    val lngSpan = (maxLng - minLng).coerceAtLeast(0.02)
+
     Box(modifier = modifier) {
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -421,28 +439,69 @@ private fun DiscoverMapPane(
                     drawLine(roadColor, Offset(size.width * 0.58f, 0f), Offset(size.width * 0.52f, size.height), strokeWidth = 7f)
                 }
 
-                // Map header badge
-                Surface(
-                    color = Color.White.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                // Map header badge + Open full Google Maps action
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        tr(
-                            "Schematic map (${filtered.size} places)",
-                            "Mapa esquemático (${filtered.size} locais)",
-                            "Carte schématique (${filtered.size} lieux)"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF171717),
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            tr(
+                                "${if (hasGpsBounds) "GPS map" else "City map"} (${filtered.size} places)",
+                                "${if (hasGpsBounds) "Mapa GPS" else "Mapa"} (${filtered.size} locais)",
+                                "${if (hasGpsBounds) "Carte GPS" else "Carte"} (${filtered.size} lieux)"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF171717),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(12.dp),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .clickable {
+                                openGoogleMapsPlace(
+                                    context = context,
+                                    name = activeRest.name,
+                                    latitude = activeRest.latitude.takeIf { it != 0.0 },
+                                    longitude = activeRest.longitude.takeIf { it != 0.0 },
+                                    address = activeRest.address
+                                )
+                            }
+                            .testTag("discover_open_google_maps")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Filled.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Text(
+                                "Google Maps",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF171717),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
 
-                // Interactive pins mapped proportionally to current pane dimensions
+                // Interactive pins mapped via real GPS bounds when available
                 filtered.forEachIndexed { index, rest ->
-                    val relX = when (rest.neighborhood) {
+                    val useGps = hasGpsBounds && rest.latitude != 0.0 && rest.longitude != 0.0
+                    val relX = if (useGps) {
+                        (0.14f + ((rest.longitude - minLng) / lngSpan).toFloat() * 0.72f).coerceIn(0.08f, 0.86f)
+                    } else when (rest.neighborhood) {
                         "Ilha do Cabo" -> 0.30f
                         "Ingombota" -> 0.50f
                         "Miramar" -> 0.68f
@@ -452,7 +511,9 @@ private fun DiscoverMapPane(
                         "Kilamba" -> 0.72f
                         else -> 0.44f + (index % 3) * 0.14f
                     }
-                    val relY = when (rest.neighborhood) {
+                    val relY = if (useGps) {
+                        (0.18f + (1f - ((rest.latitude - minLat) / latSpan).toFloat()) * 0.48f).coerceIn(0.14f, 0.66f)
+                    } else when (rest.neighborhood) {
                         "Ilha do Cabo" -> 0.16f
                         "Miramar" -> 0.24f
                         "Ingombota" -> 0.34f
@@ -464,7 +525,7 @@ private fun DiscoverMapPane(
                     }
                     val isSelected = activeRest.id == rest.id
                     val pinX = (relX * mapW).roundToInt().coerceIn(8, (mapW - 90f).roundToInt().coerceAtLeast(8))
-                    val pinY = (relY * mapH).roundToInt().coerceIn(48, (mapH - 180f).roundToInt().coerceAtLeast(48))
+                    val pinY = (relY * mapH).roundToInt().coerceIn(58, (mapH - 190f).roundToInt().coerceAtLeast(58))
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -520,6 +581,23 @@ private fun DiscoverMapPane(
                                 Text(activeRest.priceBand, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.size(8.dp))
+                            IconButton(
+                                onClick = {
+                                    openGoogleMapsDirections(
+                                        context = context,
+                                        latitude = activeRest.latitude.takeIf { it != 0.0 },
+                                        longitude = activeRest.longitude.takeIf { it != 0.0 },
+                                        destinationLabel = activeRest.name
+                                    )
+                                },
+                                modifier = Modifier.testTag("discover_directions_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Directions,
+                                    contentDescription = tr("Directions in Google Maps", "Direções no Google Maps", "Itinéraire Google Maps"),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
                                 shape = RoundedCornerShape(12.dp),

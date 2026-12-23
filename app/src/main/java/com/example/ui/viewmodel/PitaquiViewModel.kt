@@ -8,11 +8,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.PitaquiDatabase
 import com.example.data.local.UserPreferences
 import com.example.data.model.AdminRole
+import com.example.data.model.AiAssistantMode
 import com.example.data.model.AiMessage
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.CartItem
 import com.example.data.model.CorporateRequestEntity
 import com.example.data.model.DishReviewEntity
+import com.example.data.model.DocumentAnalysisResult
 import com.example.data.model.DocumentsReviewStatus
 import com.example.data.model.FoodOrder
 import com.example.data.model.FulfillmentType
@@ -48,12 +50,16 @@ import com.example.data.repository.GeminiAiRepository
 import com.example.data.repository.PitaquiRepository
 import com.example.location.DeviceCoordinates
 import com.example.location.calculateDistanceKm
+import com.example.location.fetchCurrentCoordinates
 import com.example.util.AppLanguage
 import com.example.util.CurrencyCode
+import com.example.util.DocumentExtractor
+import com.example.util.LoadedDocument
 import com.example.util.trLang
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -66,6 +72,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val TAG = "PitaquiViewModel"
@@ -284,17 +291,41 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedDishPhotoUri = MutableStateFlow<Uri?>(null)
     val selectedDishPhotoUri: StateFlow<Uri?> = _selectedDishPhotoUri.asStateFlow()
 
+    private val _aiMode = MutableStateFlow(AiAssistantMode.CATALOG)
+    val aiMode: StateFlow<AiAssistantMode> = _aiMode.asStateFlow()
+
     private val _aiMessages = MutableStateFlow(
         listOf(
             AiMessage(
                 id = "welcome",
                 isUser = false,
-                text = "Olá! Sou o PITAQUI AI (Gemini). Diga-me o que lhe apetece comer, a sua cidade, o seu orçamento ou se procura mesa para hoje.",
+                text = "Hello! I'm PITAQUI AI (Gemini). Tell me what you're craving, your budget, or switch to Google Maps or Docs above.",
                 isPlaceholderResponse = false
             )
         )
     )
     val aiMessages: StateFlow<List<AiMessage>> = _aiMessages.asStateFlow()
+
+    private val _aiMapsMessages = MutableStateFlow(
+        listOf(
+            AiMessage(
+                id = "maps_welcome",
+                isUser = false,
+                text = "Ask about nearby places, cafes, sunset terraces, pharmacies, or directions — grounded in live Google Maps data.",
+                isPlaceholderResponse = false
+            )
+        )
+    )
+    val aiMapsMessages: StateFlow<List<AiMessage>> = _aiMapsMessages.asStateFlow()
+
+    private val _loadedDocument = MutableStateFlow<LoadedDocument?>(null)
+    val loadedDocument: StateFlow<LoadedDocument?> = _loadedDocument.asStateFlow()
+
+    private val _documentAnalysis = MutableStateFlow<DocumentAnalysisResult?>(null)
+    val documentAnalysis: StateFlow<DocumentAnalysisResult?> = _documentAnalysis.asStateFlow()
+
+    private val _aiDocMessages = MutableStateFlow<List<AiMessage>>(emptyList())
+    val aiDocMessages: StateFlow<List<AiMessage>> = _aiDocMessages.asStateFlow()
 
     private val _aiLoading = MutableStateFlow(false)
     val aiLoading: StateFlow<Boolean> = _aiLoading.asStateFlow()
@@ -1171,6 +1202,13 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAiMode(mode: AiAssistantMode) {
+        _aiError.value = null
+        _aiMode.value = mode
+    }
+
+    private fun currentLangCode(): String = userProfile.value.language.ifBlank { "en" }
+
     fun askAi(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
@@ -1187,21 +1225,127 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                     query = trimmed,
                     restaurants = restaurants.value,
                     dishes = menuItems.value,
-                    promotions = promotions.value
+                    promotions = promotions.value,
+                    languageCode = currentLangCode()
                 )
                 _aiMessages.value = _aiMessages.value + response
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Gemini AI request timed out", e)
-                _aiError.value = "O pedido ao Gemini expirou. Verifique a ligação e tente novamente."
+                _aiError.value = "Gemini request timed out. Please check your connection and try again."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini AI request failed", e)
-                _aiError.value = e.localizedMessage ?: "Não foi possível obter resposta do Gemini."
+                _aiError.value = e.localizedMessage ?: "Could not get a response from Gemini."
             } finally {
                 _aiLoading.value = false
             }
         }
+    }
+
+    fun askAiWithGoogleMaps(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        _aiError.value = null
+        _aiMapsMessages.value = _aiMapsMessages.value + AiMessage(
+            id = UUID.randomUUID().toString(),
+            isUser = true,
+            text = trimmed
+        )
+        viewModelScope.launch {
+            _aiLoading.value = true
+            try {
+                val coords = fetchCurrentCoordinates(getApplication())
+                    ?: DeviceCoordinates(latitude = -8.8383, longitude = 13.2344) // Luanda fallback
+                val response = aiRepository.askWithGoogleMaps(
+                    query = trimmed,
+                    latitude = coords.latitude,
+                    longitude = coords.longitude,
+                    languageCode = currentLangCode()
+                )
+                _aiMapsMessages.value = _aiMapsMessages.value + response
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Google Maps grounding request timed out", e)
+                _aiError.value = "Google Maps lookup timed out. Please try again."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Google Maps grounding failed", e)
+                _aiError.value = e.localizedMessage ?: "Could not query Google Maps grounding."
+            } finally {
+                _aiLoading.value = false
+            }
+        }
+    }
+
+    fun pickAndAnalyzeDocument(uri: Uri) {
+        _aiError.value = null
+        viewModelScope.launch {
+            _aiLoading.value = true
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    DocumentExtractor.loadFromUri(getApplication(), uri).getOrThrow()
+                }
+                _loadedDocument.value = loaded
+                _documentAnalysis.value = null
+                _aiDocMessages.value = emptyList()
+                val analysis = aiRepository.analyzeDocument(
+                    document = loaded,
+                    languageCode = currentLangCode()
+                )
+                _documentAnalysis.value = analysis
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Document analysis timed out", e)
+                _aiError.value = "Document analysis timed out. Please try a smaller file or retry."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Document analysis failed", e)
+                _aiError.value = e.localizedMessage ?: "Could not analyze the selected file."
+            } finally {
+                _aiLoading.value = false
+            }
+        }
+    }
+
+    fun askAboutCurrentDocument(question: String) {
+        val doc = _loadedDocument.value ?: return
+        val trimmed = question.trim()
+        if (trimmed.isEmpty()) return
+        _aiError.value = null
+        _aiDocMessages.value = _aiDocMessages.value + AiMessage(
+            id = UUID.randomUUID().toString(),
+            isUser = true,
+            text = trimmed
+        )
+        viewModelScope.launch {
+            _aiLoading.value = true
+            try {
+                val answer = aiRepository.askAboutDocument(
+                    document = doc,
+                    question = trimmed,
+                    languageCode = currentLangCode()
+                )
+                _aiDocMessages.value = _aiDocMessages.value + answer
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Document Q&A timed out", e)
+                _aiError.value = "Document question timed out. Please try again."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Document Q&A failed", e)
+                _aiError.value = e.localizedMessage ?: "Could not answer that question from the file."
+            } finally {
+                _aiLoading.value = false
+            }
+        }
+    }
+
+    fun clearCurrentDocument() {
+        _loadedDocument.value = null
+        _documentAnalysis.value = null
+        _aiDocMessages.value = emptyList()
+        _aiError.value = null
     }
 
     // Business Portal Operations (RBAC-checked)

@@ -352,5 +352,6 @@ data class AiMessage(
     val text: String,
     val suggestedRestaurants: List<RestaurantEntity> = emptyList(),
     val suggestedDishes: List<MenuItemEntity> = emptyList(),
+    val googleMapsSources: List<GoogleMapsSource> = emptyList(),
     val isPlaceholderResponse: Boolean = false
 )

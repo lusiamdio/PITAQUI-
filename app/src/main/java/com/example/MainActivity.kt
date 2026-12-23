@@ -143,7 +143,12 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val compareDishIds by viewModel.compareDishIds.collectAsStateWithLifecycle()
     val selectedDishPhotoUri by viewModel.selectedDishPhotoUri.collectAsStateWithLifecycle()
+    val aiMode by viewModel.aiMode.collectAsStateWithLifecycle()
     val aiMessages by viewModel.aiMessages.collectAsStateWithLifecycle()
+    val aiMapsMessages by viewModel.aiMapsMessages.collectAsStateWithLifecycle()
+    val loadedDocument by viewModel.loadedDocument.collectAsStateWithLifecycle()
+    val documentAnalysis by viewModel.documentAnalysis.collectAsStateWithLifecycle()
+    val aiDocMessages by viewModel.aiDocMessages.collectAsStateWithLifecycle()
     val aiLoading by viewModel.aiLoading.collectAsStateWithLifecycle()
     val aiError by viewModel.aiError.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
@@ -668,11 +673,21 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
 
                     composable(PitaquiRoutes.AI_ASSISTANT) {
                         AiAssistantScreen(
+                            mode = aiMode,
+                            onModeChange = { viewModel.setAiMode(it) },
                             messages = aiMessages,
+                            mapsMessages = aiMapsMessages,
+                            loadedDocument = loadedDocument,
+                            documentAnalysis = documentAnalysis,
+                            docMessages = aiDocMessages,
                             isLoading = aiLoading,
                             errorMessage = aiError,
                             onDismissError = { viewModel.clearAiError() },
                             onSendQuery = { viewModel.askAi(it) },
+                            onSendMapsQuery = { viewModel.askAiWithGoogleMaps(it) },
+                            onPickDocument = { viewModel.pickAndAnalyzeDocument(it) },
+                            onAskDocument = { viewModel.askAboutCurrentDocument(it) },
+                            onClearDocument = { viewModel.clearCurrentDocument() },
                             onRestaurantClick = { id ->
                                 autoOpenReserveSheet = false
                                 navController.navigate(PitaquiRoutes.restaurantDetail(id))

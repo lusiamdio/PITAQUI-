@@ -66,15 +66,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.ThumbUp
+import com.example.location.openGoogleMapsDirections
+import com.example.location.openGoogleMapsPlace
 import com.example.data.model.CartItem
 import com.example.data.model.DishReviewEntity
 import com.example.data.model.FulfillmentType
@@ -150,6 +155,7 @@ fun RestaurantDetailScreen(
     ) -> Unit,
     onSubmitReview: (food: Int, service: Int, ambiance: Int, value: Int, comment: String) -> Unit
 ) {
+    val context = LocalContext.current
     val extra = LocalPitaquiColors.current
     val windowSize = LocalWindowSizeClass.current
     val storefrontAccent = remember(restaurant.brandColorHex) {
@@ -278,6 +284,42 @@ fun RestaurantDetailScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        openGoogleMapsPlace(
+                                            context = context,
+                                            name = restaurant.name,
+                                            latitude = restaurant.latitude.takeIf { it != 0.0 },
+                                            longitude = restaurant.longitude.takeIf { it != 0.0 },
+                                            address = restaurant.address
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("detail_google_maps_btn")
+                                ) {
+                                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Google Maps", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = {
+                                        openGoogleMapsDirections(
+                                            context = context,
+                                            latitude = restaurant.latitude.takeIf { it != 0.0 },
+                                            longitude = restaurant.longitude.takeIf { it != 0.0 },
+                                            destinationLabel = restaurant.name
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("detail_directions_btn")
+                                ) {
+                                    Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(tr("Directions", "Direções", "Itinéraire"), maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
 
