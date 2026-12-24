@@ -98,8 +98,14 @@ data class SubmittedPartnerDocument(
     val fileName: String,
     val uriString: String,
     val mimeType: String = "application/pdf",
-    val uploadedAtMs: Long = System.currentTimeMillis()
-)
+    val uploadedAtMs: Long = System.currentTimeMillis(),
+    val cloudUrl: String = "",
+    val checksumSha256: String = "",
+    val sizeBytes: Long = 0L
+) {
+    val isCloudStored: Boolean
+        get() = cloudUrl.startsWith("https://")
+}
 
 fun encodePartnerDocs(docs: List<SubmittedPartnerDocument>): String {
     if (docs.isEmpty()) return ""
@@ -111,6 +117,9 @@ fun encodePartnerDocs(docs: List<SubmittedPartnerDocument>): String {
             .put("uri", doc.uriString.take(400))
             .put("mimeType", doc.mimeType.take(80))
             .put("uploadedAtMs", doc.uploadedAtMs)
+        if (doc.cloudUrl.isNotBlank()) obj.put("cloudUrl", doc.cloudUrl.take(400))
+        if (doc.checksumSha256.isNotBlank()) obj.put("checksumSha256", doc.checksumSha256.take(64))
+        if (doc.sizeBytes > 0L) obj.put("sizeBytes", doc.sizeBytes)
         arr.put(obj)
     }
     return arr.toString()
@@ -127,14 +136,18 @@ fun decodePartnerDocs(json: String): List<SubmittedPartnerDocument> {
                 val docType = PartnerDocType.entries.firstOrNull { it.name == typeName } ?: continue
                 val fileName = obj.optString("fileName").ifBlank { docType.labelEn }
                 val uri = obj.optString("uri")
-                if (uri.isNotBlank()) {
+                val cloudUrl = obj.optString("cloudUrl")
+                if (uri.isNotBlank() || cloudUrl.isNotBlank()) {
                     add(
                         SubmittedPartnerDocument(
                             type = docType,
                             fileName = fileName,
                             uriString = uri,
                             mimeType = obj.optString("mimeType", "application/pdf"),
-                            uploadedAtMs = obj.optLong("uploadedAtMs", 0L)
+                            uploadedAtMs = obj.optLong("uploadedAtMs", 0L),
+                            cloudUrl = cloudUrl,
+                            checksumSha256 = obj.optString("checksumSha256"),
+                            sizeBytes = obj.optLong("sizeBytes", 0L)
                         )
                     )
                 }

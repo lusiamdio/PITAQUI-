@@ -61,16 +61,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.model.DocumentsReviewStatus
 import com.example.data.model.PARTNER_CONTRACT_VERSION
 import com.example.data.model.PartnerDocType
 import com.example.data.model.PayoutMethod
 import com.example.data.model.PayoutStatus
 import com.example.data.model.SubmittedPartnerDocument
+import com.example.data.repository.BackendApiClient
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.tr
+import kotlinx.coroutines.launch
 
 @Composable
 fun DocumentsStatusBadge(status: DocumentsReviewStatus, modifier: Modifier = Modifier) {
@@ -131,13 +135,33 @@ fun PartnerContractSection(
     submittedDocs: List<SubmittedPartnerDocument>,
     onAttachDocument: (SubmittedPartnerDocument) -> Unit,
     onRemoveDocument: (PartnerDocType) -> Unit,
+    restaurantId: Long = 1L,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val extra = LocalPitaquiColors.current
     val lang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    val backendApi = remember { BackendApiClient() }
 
     var pendingDocType by remember { mutableStateOf<PartnerDocType?>(null) }
+    var uploadingDocType by remember { mutableStateOf<PartnerDocType?>(null) }
+    var uploadNotice by remember { mutableStateOf<String?>(null) }
+    val msgUploadSuccess = tr(
+        "Document uploaded securely to cloud storage for admin review.",
+        "Documento enviado com segurança para a nuvem para revisão do Admin.",
+        "Document téléversé de façon sécurisée pour vérification."
+    )
+    val msgUploadFallback = tr(
+        "Saved locally. Cloud upload will succeed once backend server is reachable.",
+        "Guardado localmente. O envio para a nuvem funcionará quando o servidor estiver online.",
+        "Enregistré localement. L'envoi cloud s'effectuera dès que le serveur sera actif."
+    )
+    val msgBackendUnconfigured = tr(
+        "Saved locally. Configure PITAQUI_API_BASE_URL to enable cross-device cloud verification.",
+        "Guardado localmente. Configure PITAQUI_API_BASE_URL para envio à nuvem.",
+        "Enregistré localement. Configurez PITAQUI_API_BASE_URL pour le stockage cloud."
+    )
 
     val openDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -170,14 +194,43 @@ fun PartnerContractSection(
             } catch (_: Exception) {
                 "application/pdf"
             }
-            onAttachDocument(
-                SubmittedPartnerDocument(
-                    type = docType,
-                    fileName = resolvedName.take(120),
-                    uriString = uri.toString(),
-                    mimeType = mimeType
-                )
+            val initialDoc = SubmittedPartnerDocument(
+                type = docType,
+                fileName = resolvedName.take(120),
+                uriString = uri.toString(),
+                mimeType = mimeType
             )
+            onAttachDocument(initialDoc)
+            uploadNotice = null
+            if (backendApi.isBackendConfigured) {
+                uploadingDocType = docType
+                scope.launch {
+                    backendApi.uploadComplianceDocument(
+                        context = context,
+                        uri = uri,
+                        restaurantId = restaurantId,
+                        docType = docType,
+                        fileName = initialDoc.fileName,
+                        mimeType = mimeType
+                    ).onSuccess { uploaded ->
+                        onAttachDocument(
+                            initialDoc.copy(
+                                fileName = uploaded.fileName,
+                                mimeType = uploaded.mimeType,
+                                cloudUrl = uploaded.cloudUrl,
+                                checksumSha256 = uploaded.checksumSha256,
+                                sizeBytes = uploaded.sizeBytes
+                            )
+                        )
+                        uploadNotice = msgUploadSuccess
+                    }.onFailure { err ->
+                        uploadNotice = err.localizedMessage ?: msgUploadFallback
+                    }
+                    uploadingDocType = null
+                }
+            } else {
+                uploadNotice = msgBackendUnconfigured
+            }
         }
         pendingDocType = null
     }
@@ -373,6 +426,13 @@ fun PartnerContractSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = extra.mutedText
                 )
+                uploadNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (notice.contains("securely", true) || notice.contains("segurança", true) || notice.contains("sécurisée", true)) extra.success else extra.warning
+                    )
+                }
 
                 requiredTypes.forEach { docType ->
                     val existing = submittedMap[docType]
@@ -417,6 +477,29 @@ fun PartnerContractSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                when {
+                                    uploadingDocType == docType -> {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                                            Text(tr("Uploading to cloud...", "A enviar para a nuvem...", "Envoi cloud..."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    existing?.isCloudStored == true -> {
+                                        Text(
+                                            tr("Cloud verified • SHA-256 ${existing.checksumSha256.take(8)}…", "Na nuvem • SHA-256 ${existing.checksumSha256.take(8)}…", "Stocké cloud • SHA-256 ${existing.checksumSha256.take(8)}…"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extra.success,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    existing != null -> {
+                                        Text(
+                                            tr("Pending cloud upload", "Pendente de envio à nuvem", "En attente d'envoi cloud"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extra.warning
+                                        )
+                                    }
+                                }
                             }
                             if (existing != null) {
                                 IconButton(

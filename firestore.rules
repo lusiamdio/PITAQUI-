@@ -409,7 +409,15 @@ service cloud.firestore {
                        incoming().numericId == existing().numericId &&
                        incoming().createdAt == existing().createdAt && (
                          (isAdmin() &&
-                          (incoming().approved != true || (incoming().contractAccepted == true && incoming().submittedDocsJson != ''))) ||
+                          (incoming().approved != true || (
+                            incoming().contractAccepted == true &&
+                            incoming().submittedDocsJson is string &&
+                            incoming().submittedDocsJson.matches('.*BUSINESS_LICENSE.*') &&
+                            incoming().submittedDocsJson.matches('.*TAX_CERTIFICATE.*') &&
+                            incoming().submittedDocsJson.matches('.*HYGIENE_LICENSE.*') &&
+                            incoming().submittedDocsJson.matches('.*OWNER_ID.*') &&
+                            incoming().submittedDocsJson.matches('.*BANK_PROOF.*')
+                          ))) ||
                          (existing().ownerUid == request.auth.uid &&
                           incoming().approved == existing().approved &&
                           incoming().suspended == existing().suspended &&

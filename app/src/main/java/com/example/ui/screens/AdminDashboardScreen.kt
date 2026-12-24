@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,9 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import com.example.location.openExternalUrl
 import com.example.R
 import com.example.data.model.AdminRole
 import com.example.data.model.AuditLogEntity
@@ -247,8 +253,35 @@ fun AdminDashboardScreen(
                                 )
                             }
                             if (docs.isNotEmpty()) {
+                                val adminContext = LocalContext.current
                                 docs.forEach { d ->
-                                    Text("• ${d.type.name.replace("_", " ")}: ${d.fileName}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            "• ${d.type.name.replace("_", " ")}: ${d.fileName}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extra.mutedText,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (d.isCloudStored) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .clickable { openExternalUrl(adminContext, d.cloudUrl) }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(tr("Open", "Abrir", "Ouvrir"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = d.fileName, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                            }
+                                        } else {
+                                            Text(tr("Local only", "Só local", "Local"), style = MaterialTheme.typography.labelSmall, color = extra.warning)
+                                        }
+                                    }
                                 }
                             }
                             if (rest.adminReviewNote.isNotBlank()) {

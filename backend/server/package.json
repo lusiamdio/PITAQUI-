@@ -1,0 +1,14 @@
+{
+  "name": "pitaqui-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PITAQUI production API server for Stripe/Multicaixa Express payments, webhooks, server-verified payouts, and compliance document storage",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/backend.test.mjs"
+  }
+}
