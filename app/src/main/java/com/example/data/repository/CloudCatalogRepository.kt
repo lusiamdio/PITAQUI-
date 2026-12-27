@@ -76,7 +76,7 @@ data class CloudRestaurant(
     val deliveryFeeKz: Long = 0L,
     val minOrderKz: Long = 0L,
     val etaMinutes: Long = 30L,
-    val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
+    val paymentMethodsCsv: String = "PAYFAST,OZOW,MPESA,EMOLA,CARD,BANK_REFERENCE,CASH",
     val paymentAccountHint: String = "",
     val likesCount: Long = 0L,
     val sharesCount: Long = 0L,
@@ -310,7 +310,7 @@ data class CloudPayoutRequest(
     val restaurantOwnerUid: String = "",
     val restaurantName: String = "",
     val amountKz: Long = 0L,
-    val method: String = PayoutMethod.BANK_TRANSFER.name,
+    val method: String = PayoutMethod.EFT_SA.name,
     val accountHint: String = "",
     val notes: String = "",
     val status: String = PayoutStatus.PENDING.name,
@@ -348,6 +348,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
     )
 
     private val auth = Firebase.auth
+    private val reviewDocIds = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
     private fun requireUid(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Inicie sessão com Google para efectuar esta acção.")
@@ -448,13 +449,32 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(CloudReview::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .map { it.toEntity() }
+                        .map { cloud ->
+                            val entity = cloud.toEntity()
+                            if (cloud.id.isNotBlank()) reviewDocIds[entity.id] = cloud.id
+                            entity
+                        }
                 }
                 .catch { error ->
                     unwrapFirestoreFlowError(error, OperationType.LIST, path)
                     emit(emptyList())
                 }
         )
+    }
+
+    suspend fun updateReviewFlag(reviewNumericId: Long, flagged: Boolean): Result<Unit> {
+        val docId = reviewDocIds[reviewNumericId]
+            ?: return Result.failure(IllegalStateException("Review document ID not synced yet."))
+        val path = "reviews/$docId"
+        return try {
+            db.document(path).update(mapOf("flagged" to flagged)).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
     }
 
     fun observeAllUsersForAdmin(): Flow<List<CloudUserProfile>> = flow {
@@ -492,7 +512,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "address" to entity.address.trim().take(200),
                 "latitude" to entity.latitude.coerceIn(-90.0, 90.0),
                 "longitude" to entity.longitude.coerceIn(-180.0, 180.0),
-                "category" to entity.category.trim().ifBlank { "Restaurantes" }.take(80),
+                "category" to entity.category.trim().ifBlank { "Casual Dining" }.take(80),
                 "specialty" to entity.specialty.trim().take(160),
                 "description" to entity.description.trim().take(1000),
                 "openingHours" to entity.openingHours.trim().take(80),
@@ -524,7 +544,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "bestTimeToVisit" to entity.bestTimeToVisit.trim().take(60),
                 "peakHoursCsv" to entity.peakHoursCsv.trim().take(120),
                 "touristFriendly" to entity.isTouristFriendly,
-                "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "PT" }.take(40),
+                "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "EN,PT" }.take(40),
                 "contractAccepted" to entity.contractAccepted,
                 "contractVersion" to entity.contractVersion.trim().take(24),
                 "contractAcceptedAtMs" to entity.contractAcceptedAtMs.coerceAtLeast(0L),
@@ -569,7 +589,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                     "paymentAccountHint" to entity.paymentAccountHint.trim().take(160),
                     "bestTimeToVisit" to entity.bestTimeToVisit.trim().take(60),
                     "touristFriendly" to entity.isTouristFriendly,
-                    "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "PT" }.take(40),
+                    "languagesSpokenCsv" to entity.languagesSpokenCsv.trim().ifBlank { "EN,PT" }.take(40),
                     "open" to entity.isOpen,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -900,7 +920,7 @@ class CloudCatalogRepository(private val db: FirebaseFirestore) {
                 "ownerUid" to uid,
                 "restaurantId" to item.restaurantId,
                 "restaurantName" to item.restaurantName.trim().take(120),
-                "category" to item.category.trim().ifBlank { "Pratos principais" }.take(80),
+                "category" to item.category.trim().ifBlank { "Mains & Seafood" }.take(80),
                 "name" to item.name.trim().take(120),
                 "description" to item.description.trim().take(800),
                 "priceKz" to item.priceKz.coerceAtLeast(0),

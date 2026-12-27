@@ -225,7 +225,7 @@ fun StorefrontDesignerCard(
                 OutlinedTextField(
                     value = accountHint,
                     onValueChange = { accountHint = it },
-                    label = { Text(tr("Payment instructions (MCX / IBAN / Ref)", "Instruções de pagamento (MCX / IBAN)", "Instructions de paiement (IBAN / Réf)")) },
+                    label = { Text(tr("Payment instructions (PayFast / EFT / M-Pesa / NIB)", "Instruções (M-Pesa / e-Mola / NIB / EFT)", "Instructions (EFT / M-Pesa / NIB)")) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }

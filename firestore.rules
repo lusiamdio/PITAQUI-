@@ -57,7 +57,7 @@ service cloud.firestore {
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
              (!('preferredLocation' in data) || (data.preferredLocation is string && data.preferredLocation.size() <= 100)) &&
              (!('culinaryPreferences' in data) || (data.culinaryPreferences is string && data.culinaryPreferences.size() <= 300)) &&
-             (!('currency' in data) || (data.currency in ['AOA', 'USD', 'EUR', 'BRL', 'GBP'])) &&
+             (!('currency' in data) || (data.currency in ['ZAR', 'MZN', 'USD', 'EUR', 'BRL', 'GBP', 'AOA'])) &&
              (!('language' in data) || (data.language in ['en', 'pt', 'fr'])) &&
              (!('touristMode' in data) || data.touristMode is bool) &&
              (!('apdConsentAt' in data) || isValidTimestamp(data.apdConsentAt)) &&
@@ -241,7 +241,7 @@ service cloud.firestore {
              data.subtotalKz is int && data.subtotalKz >= 0 && data.subtotalKz <= 50000000 &&
              data.deliveryFeeKz is int && data.deliveryFeeKz >= 0 && data.deliveryFeeKz <= 500000 &&
              data.totalKz is int && data.totalKz == data.subtotalKz + data.deliveryFeeKz &&
-             data.paymentMethod in ['MULTICAIXA_EXPRESS', 'BANK_REFERENCE', 'CARD', 'CASH'] &&
+             data.paymentMethod in ['PAYFAST', 'OZOW', 'SNAPSCAN', 'MPESA', 'EMOLA', 'PONTO24', 'MULTICAIXA_EXPRESS', 'BANK_REFERENCE', 'CARD', 'CASH'] &&
              data.paymentStatus in ['PENDING', 'AWAITING_CONFIRMATION', 'PAID', 'REFUNDED'] &&
              (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
              data.orderStatus in ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'] &&
@@ -285,7 +285,7 @@ service cloud.firestore {
              data.restaurantOwnerUid is string && data.restaurantOwnerUid.size() >= 1 && data.restaurantOwnerUid.size() <= 128 &&
              data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120 &&
              data.amountKz is int && data.amountKz > 0 && data.amountKz <= 100000000 &&
-             data.method in ['BANK_TRANSFER', 'MULTICAIXA_EXPRESS'] &&
+             data.method in ['EFT_SA', 'MPESA', 'EMOLA', 'NIB_MZ', 'BANK_TRANSFER', 'MULTICAIXA_EXPRESS'] &&
              data.accountHint is string && data.accountHint.size() >= 6 && data.accountHint.size() <= 120 &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
              data.status in ['PENDING', 'APPROVED', 'PAID', 'REJECTED'] &&

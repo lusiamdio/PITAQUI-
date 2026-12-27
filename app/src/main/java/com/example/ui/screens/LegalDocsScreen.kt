@@ -86,7 +86,7 @@ fun LegalDocsScreen(
             Column {
                 Text(tr("Legal & Privacy", "Legal e Privacidade", "Mentions et confidentialité"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    tr("Global & APD Angola Ready", "Global e APD Angola", "Conforme global & APD Angola"),
+                    tr("POPIA (ZA), Mozambique & Global", "POPIA (ZA), Moçambique & Global", "POPIA (ZA), Mozambique & Global"),
                     style = MaterialTheme.typography.labelSmall,
                     color = extra.mutedText
                 )
@@ -131,11 +131,11 @@ fun LegalDocsScreen(
                     }
                     item {
                         LegalSectionCard(
-                            title = tr("3. Storage, Security & Rights (APD Angola / Global)", "3. Armazenamento, Segurança e Direitos (APD Angola / Global)", "3. Stockage, sécurité et droits (APD Angola / Global)"),
+                            title = tr("3. Storage, Security & Rights (POPIA ZA / Mozambique / Global)", "3. Armazenamento, Segurança e Direitos (POPIA ZA / Moçambique)", "3. Stockage, sécurité et droits (POPIA ZA / Mozambique)"),
                             body = tr(
-                                "Private user records are isolated per user ID in Firebase Firestore with role-based access rules. You may update your profile or permanently delete your local and account data directly from Profile at any time.",
-                                "Os registos privados são isolados por ID de utilizador no Firebase Firestore com regras de acesso por função. Pode actualizar o perfil ou eliminar permanentemente os seus dados locais e da conta no Perfil a qualquer momento.",
-                                "Les données privées sont isolées par identifiant utilisateur dans Firebase Firestore avec des règles basées sur les rôles. Vous pouvez modifier votre profil ou supprimer vos données à tout moment depuis le Profil."
+                                "Aligned with South Africa's POPIA (Protection of Personal Information Act) and Mozambique's data protection framework. Private user records are isolated per user ID in Firebase Firestore with role-based access rules. You may update your profile or permanently delete your local and account data directly from Profile at any time.",
+                                "Alinhado com a POPIA da África do Sul e o quadro de protecção de dados de Moçambique. Os registos privados são isolados por ID de utilizador no Firebase Firestore com regras de acesso por função. Pode actualizar o perfil ou eliminar permanentemente os seus dados no Perfil a qualquer momento.",
+                                "Aligné sur la loi POPIA (Afrique du Sud) et le cadre de protection des données du Mozambique. Les données privées sont isolées par identifiant utilisateur dans Firebase Firestore. Vous pouvez modifier ou supprimer vos données à tout moment depuis le Profil."
                             )
                         )
                     }

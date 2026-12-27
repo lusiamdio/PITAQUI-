@@ -114,19 +114,19 @@ fun AiAssistantScreen(
 
     val catalogQuickPrompts = listOf(
         tr(
-            "Lunch in Luanda under 5,000 Kz",
-            "Almoço em Luanda por menos de 5.000 Kz",
-            "Déjeuner à Luanda à moins de 5 000 Kz"
+            "Lunch in Sandton under R180",
+            "Almoço em Maputo por menos de 600 MT",
+            "Déjeuner à Maputo à moins de 600 MT"
         ),
         tr(
-            "Restaurants with grilled fish",
-            "Restaurantes com peixe grelhado",
-            "Restaurants avec du poisson grillé"
+            "Grilled prawns & piri-piri chicken",
+            "Camarão grelhado e frango piri-piri",
+            "Crevettes grillées et poulet piri-piri"
         ),
         tr(
-            "Traditional Angolan food",
-            "Comida tradicional angolana",
-            "Cuisine traditionnelle angolaise"
+            "Traditional SA braai & Mozambican matapa",
+            "Braai sul-africano e matapa moçambicana",
+            "Braai sud-africain et matapa mozambicaine"
         ),
         tr(
             "Today's active promotions",
@@ -137,19 +137,19 @@ fun AiAssistantScreen(
 
     val mapsQuickPrompts = listOf(
         tr(
-            "Best sunset restaurants near Ilha do Cabo",
-            "Melhores restaurantes ao pôr do sol na Ilha",
-            "Meilleurs restaurants coucher de soleil à Ilha"
+            "Best sunset restaurants near V&A Waterfront",
+            "Melhores restaurantes ao pôr do sol na Costa do Sol",
+            "Meilleurs restos coucher de soleil à Maputo"
         ),
         tr(
-            "Cafes open now nearby",
-            "Cafés abertos agora por perto",
-            "Cafés ouverts maintenant à proximité"
+            "Cafes open now in Rosebank or Polana",
+            "Cafés abertos agora na Polana ou Rosebank",
+            "Cafés ouverts maintenant à Polana"
         ),
         tr(
-            "Tourist landmarks & dining in Ingombota",
-            "Pontos turísticos e restaurantes na Ingombota",
-            "Sites touristiques et restos à Ingombota"
+            "Tourist dining spots in Cape Town & Maputo",
+            "Locais turísticos e restaurantes em Maputo e Cidade do Cabo",
+            "Adresses touristiques à Maputo et au Cap"
         ),
         tr(
             "Family-friendly seafood spots with parking",
@@ -380,7 +380,7 @@ fun AiAssistantScreen(
                         placeholder = {
                             Text(
                                 when (mode) {
-                                    AiAssistantMode.CATALOG -> tr("Ask where to eat in Luanda...", "Pergunte onde comer em Luanda...", "Demandez où manger à Luanda...")
+                                    AiAssistantMode.CATALOG -> tr("Ask where to eat in ZA or MZ...", "Pergunte onde comer em MZ ou ZA...", "Demandez où manger en ZA ou MZ...")
                                     AiAssistantMode.GOOGLE_MAPS -> tr("Ask about places on Google Maps...", "Pesquise locais no Google Maps...", "Cherchez des lieux sur Google Maps...")
                                     AiAssistantMode.DOCUMENT_ANALYZER -> if (loadedDocument != null) {
                                         tr("Ask a question about this file...", "Pergunte sobre este ficheiro...", "Posez une question sur ce fichier...")

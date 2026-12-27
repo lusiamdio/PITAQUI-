@@ -55,9 +55,9 @@ class GeminiAiRepository : AiRepository {
 
     private val catalogSystemPrompt = content {
         text(
-            "You are PITAQUI AI, the official gastronomic assistant for PITAQUI in Luanda, Angola. " +
+            "You are PITAQUI AI, the official gastronomic assistant for PITAQUI across South Africa (Johannesburg, Cape Town, Durban, Pretoria) and Mozambique (Maputo, Matola, Beira, Nampula). " +
                 "Respond concisely and helpfully in the requested language (English, Portuguese, or French). " +
-                "USE ONLY the restaurants, dishes, prices in Kz, availability, and promotions provided in context. " +
+                "USE ONLY the restaurants, dishes, prices (in ZAR / R or MZN / MT depending on the active market), availability, and promotions provided in context. " +
                 "NEVER invent prices, venues, addresses, or availability not in context. " +
                 "Always note when a dish is 'Last units' or 'Sold out'."
         )
@@ -197,9 +197,9 @@ class GeminiAiRepository : AiRepository {
     }
 
     private fun languageInstruction(languageCode: String): String = when (languageCode.lowercase()) {
-        "pt" -> "Respond in Angolan Portuguese."
+        "pt" -> "Respond in Mozambican / Portuguese."
         "fr" -> "Respond in French."
-        else -> "Respond in English."
+        else -> "Respond in South African / International English."
     }
 
     private fun toBcp47(languageCode: String): String = when (languageCode.lowercase()) {
@@ -303,7 +303,7 @@ class GeminiAiRepository : AiRepository {
         val prompt = buildDocumentContent(
             document = document,
             instruction = "${languageInstruction(languageCode)}\nAnalyze the attached file (${document.fileName}, type ${document.shortTypeLabel}). " +
-                "Identify its document type, summarize key points, extract important structured fields (such as NIF, dates, prices, totals, names, contacts), " +
+                "Identify its document type, summarize key points, extract important structured fields (such as CIPC/NUIT/SARS tax ID, dates, prices, totals, names, contacts), " +
                 "and list actionable recommendations or checks."
         )
 
@@ -414,7 +414,7 @@ class GeminiAiRepository : AiRepository {
             "- ${r.name} | ${r.category} | ${r.neighborhood} | ${r.distanceKm} km | ${r.priceBand} | ★ ${r.rating} | ${if (r.isOpen) "Open" else "Closed"} | ${r.openingHours}"
         }
         val dishLines = dishes.joinToString("\n") { d ->
-            "- ${d.name} (${d.restaurantName}) | ${d.priceKz} Kz | ${d.computedAvailability().label} | Stock: ${d.dailyStock}"
+            "- ${d.name} (${d.restaurantName}) | ${d.priceKz} units | ${d.computedAvailability().label} | Stock: ${d.dailyStock}"
         }
         val promoLines = promotions.filter { it.active }.joinToString("\n") { p ->
             "- ${p.title} at ${p.restaurantName} (${p.discountLabel}) — ${p.validUntil}"

@@ -7,21 +7,25 @@ enum class CurrencyCode(
     val displayName: String,
     val suffix: Boolean
 ) {
-    AOA("Kz", "Kwanza (AOA)", suffix = true),
+    ZAR("R", "South African Rand (ZAR)", suffix = false),
+    MZN("MT", "Mozambican Metical (MZN)", suffix = true),
+    AOA("Kz", "Angolan Kwanza (AOA)", suffix = true),
     USD("$", "US Dollar (USD)", suffix = false),
     EUR("€", "Euro (EUR)", suffix = true),
-    BRL("R$", "Real (BRL)", suffix = false),
-    GBP("£", "Pound (GBP)", suffix = false);
+    GBP("£", "Pound (GBP)", suffix = false),
+    BRL("R$", "Real (BRL)", suffix = false);
 
     companion object {
-        fun fromRaw(raw: String?): CurrencyCode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: AOA
+        fun fromRaw(raw: String?): CurrencyCode {
+            val code = raw?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name.equals(code, ignoreCase = true) } ?: ZAR
+        }
     }
 }
 
-val LocalAppCurrency = staticCompositionLocalOf { CurrencyCode.AOA }
+val LocalAppCurrency = staticCompositionLocalOf { CurrencyCode.ZAR }
 
-fun formatCurrencyAmount(amount: Int, currency: CurrencyCode = CurrencyCode.AOA): String {
+fun formatCurrencyAmount(amount: Int, currency: CurrencyCode = CurrencyCode.ZAR): String {
     val negative = amount < 0
     val raw = kotlin.math.abs(amount).toString()
     val sb = StringBuilder()

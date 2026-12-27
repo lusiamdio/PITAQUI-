@@ -52,7 +52,7 @@ data class CloudOrder(
     val subtotalKz: Long = 0L,
     val deliveryFeeKz: Long = 0L,
     val totalKz: Long = 0L,
-    val paymentMethod: String = PaymentMethod.MULTICAIXA_EXPRESS.name,
+    val paymentMethod: String = PaymentMethod.PAYFAST.name,
     val paymentStatus: String = PaymentStatus.PENDING.name,
     val paymentReference: String = "",
     val orderStatus: String = OrderStatus.PLACED.name,

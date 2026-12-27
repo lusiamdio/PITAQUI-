@@ -135,7 +135,7 @@ fun RestaurantOnboardingScreen(
     var capacity by remember { mutableStateOf("40") }
     var priceBand by remember { mutableStateOf("$$") }
     var isTouristFriendly by remember { mutableStateOf(true) }
-    var spokenLanguages by remember { mutableStateOf(setOf("PT", "EN")) }
+    var spokenLanguages by remember { mutableStateOf(setOf("EN", "PT")) }
     var lat by remember { mutableStateOf(0.0) }
     var lng by remember { mutableStateOf(0.0) }
     var hasGpsPin by remember { mutableStateOf(false) }
@@ -148,11 +148,11 @@ fun RestaurantOnboardingScreen(
     // Step 4: Delivery & Payments
     var acceptsDelivery by remember { mutableStateOf(true) }
     var acceptsPickup by remember { mutableStateOf(true) }
-    var deliveryFee by remember { mutableStateOf("1000") }
-    var minOrder by remember { mutableStateOf("3000") }
+    var deliveryFee by remember { mutableStateOf("45") }
+    var minOrder by remember { mutableStateOf("120") }
     var etaMinutes by remember { mutableStateOf("35") }
     var selectedMethods by remember {
-        mutableStateOf(setOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CARD, PaymentMethod.CASH))
+        mutableStateOf(setOf(PaymentMethod.PAYFAST, PaymentMethod.MPESA, PaymentMethod.CARD, PaymentMethod.CASH))
     }
     var paymentHint by remember { mutableStateOf("") }
 
@@ -389,7 +389,7 @@ fun RestaurantOnboardingScreen(
                                 OutlinedTextField(
                                     value = nif,
                                     onValueChange = { nif = it },
-                                    label = { Text(tr("Tax ID / NIF", "NIF", "N° fiscal")) },
+                                    label = { Text(tr("Tax ID (SARS / CIPC / NUIT)", "NUIT / SARS / CIPC", "N° fiscal (SARS / NUIT)")) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(0.8f)
@@ -605,7 +605,7 @@ fun RestaurantOnboardingScreen(
                                 value = announcement,
                                 onValueChange = { announcement = it.take(200) },
                                 label = { Text(tr("Live storefront announcement (optional)", "Anúncio em destaque (opcional)", "Annonce en direct (optionnel)")) },
-                                placeholder = { Text(tr("e.g. Free delivery on orders above 10,000!", "ex: Entrega grátis acima de 10.000 Kz!", "ex : Livraison offerte dès 10 000 !")) },
+                                placeholder = { Text(tr("e.g. Free delivery on orders above R250!", "ex: Entrega grátis acima de 1.000 MT!", "ex : Livraison offerte dès R250 !")) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -691,7 +691,7 @@ fun RestaurantOnboardingScreen(
                                 value = paymentHint,
                                 onValueChange = { paymentHint = it.take(160) },
                                 label = { Text(tr("Public payment instructions (optional)", "Instruções de pagamento (opcional)", "Instructions de paiement (optionnel)")) },
-                                placeholder = { Text(tr("e.g. Multicaixa Express #923000000 or IBAN", "ex: Multicaixa Express ou IBAN", "ex : référence mobile ou IBAN")) },
+                                placeholder = { Text(tr("e.g. FNB EFT / PayFast ID or M-Pesa +258...", "ex: M-Pesa +258..., e-Mola ou NIB", "ex : EFT SA, M-Pesa +258 ou NIB")) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()

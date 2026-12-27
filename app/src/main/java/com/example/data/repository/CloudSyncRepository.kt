@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import androidx.annotation.Keep
 import com.example.R
+import com.example.data.model.AuditLogEntity
 import com.example.data.model.CorporateRequestEntity
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
@@ -38,10 +39,10 @@ data class CloudUserProfile(
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
-    val preferredLocation: String = "Definir localização",
+    val preferredLocation: String = "Sandton — Johannesburg",
     val culinaryPreferences: String = "",
     val role: String = "CONSUMER",
-    val currency: String = "AOA",
+    val currency: String = "ZAR",
     val apdConsentAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -67,6 +68,61 @@ data class CloudReservation(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CloudCorporateRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val companyName: String = "",
+    val contactName: String = "",
+    val phone: String = "",
+    val serviceType: String = "",
+    val restaurantName: String = "",
+    val headcount: Long = 10L,
+    val budgetKz: Long = 0L,
+    val preferredDate: String = "",
+    val details: String = "",
+    val status: String = "Under review",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toEntity(): CorporateRequestEntity = CorporateRequestEntity(
+        id = kotlin.math.abs(id.hashCode().toLong()).coerceAtLeast(1L),
+        companyName = companyName,
+        contactName = contactName,
+        phone = phone,
+        serviceType = serviceType,
+        restaurantName = restaurantName,
+        headcount = headcount.toInt().coerceAtLeast(1),
+        budgetKz = budgetKz.toInt().coerceAtLeast(0),
+        preferredDate = preferredDate,
+        details = details,
+        status = status.ifBlank { "Under review" }
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAuditLog(
+    @DocumentId val id: String = "",
+    val actorUid: String = "",
+    val actorRole: String = "",
+    val action: String = "",
+    val target: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toEntity(): AuditLogEntity {
+        val ms = createdAt?.toDate()?.time ?: System.currentTimeMillis()
+        val timeFmt = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+        return AuditLogEntity(
+            id = kotlin.math.abs(id.hashCode().toLong()).coerceAtLeast(1L),
+            actorRole = actorRole,
+            action = action,
+            target = target,
+            timeLabel = timeFmt
+        )
+    }
+}
 
 enum class AppRole(val label: String) {
     CONSUMER("Consumidor"),
@@ -106,14 +162,14 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         val path = "users/$uid"
         val displayName = preferredDisplayName.trim()
             .ifBlank { user.displayName?.trim().orEmpty() }
-            .ifBlank { "Cliente PITAQUI" }
+            .ifBlank { "PITAQUI Guest" }
             .take(100)
         val email = (user.email ?: "").take(160)
         val phone = preferredPhone.trim()
             .ifBlank { user.phoneNumber?.trim().orEmpty() }
             .take(32)
         val location = preferredLocation.trim()
-            .ifBlank { "Definir localização" }
+            .ifBlank { "Sandton — Johannesburg" }
             .take(100)
         val bootstrapAdmin = isBootstrapAdmin()
         try {
@@ -332,7 +388,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                 "ambianceRating" to review.ambianceRating.coerceIn(1, 5),
                 "valueRating" to review.valueRating.coerceIn(1, 5),
                 "overallRating" to review.overallRating.coerceIn(1.0, 5.0),
-                "comment" to review.comment.ifBlank { "Boa experiência!" }.take(800),
+                "comment" to review.comment.ifBlank { "Great experience!" }.take(800),
                 "flagged" to false,
                 "createdAt" to FieldValue.serverTimestamp()
             )
@@ -420,5 +476,47 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
+    }
+
+    fun observeCorporateRequests(isAdmin: Boolean, uid: String): Flow<List<CorporateRequestEntity>> = flow {
+        val path = "corporate_requests"
+        val query = if (isAdmin) db.collection(path) else db.collection(path).whereEqualTo("userId", uid)
+        emitAll(
+            query.snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudCorporateRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                        .map { it.toEntity() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    fun observeAuditLogsForAdmin(): Flow<List<AuditLogEntity>> = flow {
+        val path = "audit_logs"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudAuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                        .map { it.toEntity() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+        )
     }
 }

@@ -246,7 +246,7 @@ class PitaquiRepository(
             dao.insertNotification(
                 NotificationEntity(
                     title = "Novo Prato do Dia publicado",
-                    body = "${finalItem.restaurantName}: ${finalItem.name} por ${finalItem.priceKz} Kz.",
+                    body = "${finalItem.restaurantName}: ${finalItem.name} (${finalItem.priceKz}).",
                     category = "Prato do Dia",
                     timeLabel = "Agora"
                 )
@@ -322,7 +322,7 @@ class PitaquiRepository(
             AuditLogEntity(
                 actorRole = actorRole,
                 action = "Plano ${config.displayName} actualizado",
-                target = "${config.monthlyPriceKz} Kz/mês • Teste ${config.freeTrialDays} dias",
+                target = "${config.monthlyPriceKz}/mês • Teste ${config.freeTrialDays} dias",
                 timeLabel = "Agora"
             )
         )

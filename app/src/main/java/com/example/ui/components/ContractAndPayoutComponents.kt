@@ -300,9 +300,9 @@ fun PartnerContractSection(
                     ) {
                         Text(
                             text = tr(
-                                "1. Verification & Authenticity: The Partner certifies that all business licenses, tax ID (NIF), hygiene certificates, owner identification, and IBAN/payout proofs submitted are genuine, valid, and up to date.",
-                                "1. Veracidade & Licenciamento: O Parceiro declara que o alvará comercial, certidão NIF, licença sanitária, identificação do titular e comprovativo bancário (IBAN) são autênticos, válidos e actualizados.",
-                                "1. Vérification & Authenticité : Le Partenaire certifie que toutes les licences, NIF, certificats d'hygiène, pièces d'identité et IBAN soumis sont authentiques et valides."
+                                "1. Verification & Authenticity: The Partner certifies that all business registrations (CIPC / Alvará), tax certificates (SARS / NUIT), hygiene/COA certificates, owner ID (Smart ID / BI / Passport), and bank/wallet proofs (EFT / NIB / M-Pesa / e-Mola) submitted are genuine, valid, and up to date.",
+                                "1. Veracidade & Licenciamento: O Parceiro declara que o registo comercial (Alvará / CIPC), certidão fiscal (NUIT / SARS), licença sanitária / COA, BI/ID/Passaporte e comprovativo bancário ou carteira móvel (NIB / EFT / M-Pesa / e-Mola) são autênticos, válidos e actualizados.",
+                                "1. Vérification & Authenticité : Le Partenaire certifie que l'enregistrement commercial (CIPC / Alvará), le certificat fiscal (SARS / NUIT), l'hygiène (COA), la pièce d'identité et le justificatif bancaire/mobile sont authentiques et valides."
                             ),
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -324,17 +324,17 @@ fun PartnerContractSection(
                         )
                         Text(
                             text = tr(
-                                "4. Settlements & Payouts: Payout requests cover verified PAID orders only (excluding cancelled orders). PITAQUI Admin reviews, approves, and transfers funds to the verified IBAN or Multicaixa Express account.",
-                                "4. Liquidações & Pagamentos: Os pedidos de levantamento abrangem apenas pedidos PAGOS e não cancelados. A Administração PITAQUI revê, aprova e liquida para o IBAN ou Multicaixa Express verificado.",
-                                "4. Versements : Les demandes de versement couvrent uniquement les commandes PAYÉES non annulées, versées par l'administration PITAQUI sur le compte IBAN ou Express vérifié."
+                                "4. Settlements & Payouts: Payout requests cover verified PAID orders only (excluding cancelled orders). PITAQUI Admin reviews, approves, and transfers funds via SA EFT (ZAR) or Mozambique NIB / M-Pesa / e-Mola (MZN).",
+                                "4. Liquidações & Pagamentos: Os pedidos de levantamento abrangem apenas pedidos PAGOS e não cancelados. A Administração PITAQUI revê, aprova e liquida por EFT (ZAR), NIB, M-Pesa ou e-Mola (MZN).",
+                                "4. Versements : Les demandes de versement couvrent uniquement les commandes PAYÉES non annulées, réglées par EFT (ZAR), NIB, M-Pesa ou e-Mola (MZN)."
                             ),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
                             text = tr(
-                                "5. Data Privacy & Suspension: The Partner handles customer booking/delivery data strictly for fulfillment in compliance with APD privacy rules. Non-compliance or fraudulent documents may lead to storefront suspension.",
-                                "5. Protecção de Dados & Suspensão: Os dados dos clientes destinam-se apenas à entrega/reserva (conformidade APD). Incumprimento ou documentação inválida pode implicar suspensão da vitrine.",
-                                "5. Confidentialité & Suspension : Les données clients servent uniquement au traitement des commandes/réservations. Tout manquement peut entraîner la suspension."
+                                "5. Data Privacy & Suspension: The Partner handles customer booking/delivery data strictly for fulfillment in compliance with South Africa's POPIA and Mozambique data protection rules. Non-compliance may lead to suspension.",
+                                "5. Protecção de Dados & Suspensão: Os dados dos clientes destinam-se apenas à entrega/reserva (conformidade POPIA África do Sul e legislação de Moçambique). Incumprimento pode implicar suspensão da vitrine.",
+                                "5. Confidentialité & Suspension : Les données clients servent uniquement au traitement des commandes/réservations (POPIA ZA & Mozambique). Tout manquement peut entraîner la suspension."
                             ),
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -602,10 +602,11 @@ fun PayoutRequestDialog(
                     }
                 }
 
+                val activeSymbol = com.example.util.LocalAppCurrency.current.symbol
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text(tr("Amount (Kz)", "Valor (Kz)", "Montant (Kz)")) },
+                    label = { Text(tr("Amount ($activeSymbol)", "Valor ($activeSymbol)", "Montant ($activeSymbol)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier
@@ -634,8 +635,13 @@ fun PayoutRequestDialog(
                     onValueChange = { accountHint = it.take(160) },
                     label = {
                         Text(
-                            if (method == PayoutMethod.BANK_TRANSFER) tr("IBAN / Bank account", "IBAN / Conta bancária", "IBAN / Compte bancaire")
-                            else tr("Multicaixa Express number", "Número Multicaixa Express", "Numéro Multicaixa Express")
+                            when (method) {
+                                PayoutMethod.EFT_SA -> tr("SA Bank & Account Number (EFT)", "Banco SA & N.º de Conta (EFT)", "Banque SA & Compte (EFT)")
+                                PayoutMethod.MPESA -> tr("M-Pesa number (+258 84/85...)", "Número M-Pesa (+258 84/85...)", "Numéro M-Pesa (+258)")
+                                PayoutMethod.EMOLA -> tr("e-Mola number (+258 86/87...)", "Número e-Mola (+258 86/87...)", "Numéro e-Mola (+258)")
+                                PayoutMethod.NIB_MZ -> tr("MZ NIB / BIM / BCI Account", "NIB / Conta BIM / BCI", "NIB / Compte BIM / BCI")
+                                PayoutMethod.BANK_TRANSFER -> tr("IBAN / SWIFT Account", "IBAN / Conta Bancária", "IBAN / Compte bancaire")
+                            }
                         )
                     },
                     singleLine = true,

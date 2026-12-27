@@ -4,18 +4,20 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+import com.example.util.MarketRegion
+
 object RestaurantCategories {
     val all = listOf(
-        "Comida Tradicional",
-        "Churrascarias",
+        "Traditional & Braai",
+        "Seafood & Piri-Piri",
+        "Steakhouse & Grill",
         "Fast Food",
-        "Restaurantes",
-        "Pizzarias",
-        "Hambúrgueres",
-        "Peixe e Marisco",
-        "Cafetarias",
-        "Pastelarias",
-        "Internacional",
+        "Casual Dining",
+        "Pizzeria",
+        "Burgers",
+        "Cafe & Bakery",
+        "Pastries & Desserts",
+        "International",
         "Buffet",
         "Catering"
     )
@@ -23,34 +25,27 @@ object RestaurantCategories {
 
 object MenuCategories {
     val all = listOf(
-        "Entradas",
-        "Pratos tradicionais",
-        "Pratos principais",
+        "Starters",
+        "Traditional & Braai",
+        "Mains & Seafood",
         "Combos",
-        "Menus especiais",
-        "Sobremesas",
-        "Bebidas"
+        "Daily Specials",
+        "Desserts",
+        "Drinks"
     )
 }
 
-object LuandaLocations {
-    val neighborhoods = listOf(
-        "Ingombota — Luanda",
-        "Ilha do Cabo",
-        "Miramar",
-        "Talatona",
-        "Maianga",
-        "Alvalade",
-        "Kinaxixi",
-        "Kilamba"
-    )
-    val provinces = listOf(
-        "Luanda (Activa)",
-        "Benguela (Expansão)",
-        "Huíla (Expansão)",
-        "Cabinda (Expansão)",
-        "Huambo (Expansão)"
-    )
+object SouthernAfricaLocations {
+    val neighborhoods: List<String> = MarketRegion.allNeighborhoods
+    val provinces: List<String> = MarketRegion.allProvinces
+    val southAfricaNeighborhoods: List<String> = MarketRegion.SOUTH_AFRICA.neighborhoods
+    val mozambiqueNeighborhoods: List<String> = MarketRegion.MOZAMBIQUE.neighborhoods
+    val angolaNeighborhoods: List<String> = MarketRegion.ANGOLA.neighborhoods
+    val southAfricaCities = MarketRegion.southAfricaCities
+    val mozambiqueCities = MarketRegion.mozambiqueCities
+    val angolaCities = MarketRegion.angolaCities
+    val globalCities = MarketRegion.globalCities
+    val allCities = MarketRegion.allCities
 }
 
 enum class ReservationStatus(val label: String) {
@@ -91,7 +86,7 @@ data class RestaurantEntity(
     val phone: String,
     val email: String,
     val nif: String = "",
-    val province: String = "Luanda",
+    val province: String = "Gauteng",
     val municipality: String,
     val neighborhood: String,
     val address: String,
@@ -125,14 +120,14 @@ data class RestaurantEntity(
     val deliveryFeeKz: Int = 0,
     val minOrderKz: Int = 0,
     val etaMinutes: Int = 30,
-    val paymentMethodsCsv: String = "MULTICAIXA_EXPRESS,BANK_REFERENCE,CARD,CASH",
+    val paymentMethodsCsv: String = "PAYFAST,OZOW,MPESA,EMOLA,CARD,BANK_REFERENCE,CASH",
     val paymentAccountHint: String = "",
     val likesCount: Int = 0,
     val sharesCount: Int = 0,
     val bestTimeToVisit: String = "",
     val peakHoursCsv: String = "",
     val isTouristFriendly: Boolean = false,
-    val languagesSpokenCsv: String = "PT",
+    val languagesSpokenCsv: String = "EN,PT",
     val contractAccepted: Boolean = false,
     val contractVersion: String = "",
     val contractAcceptedAtMs: Long = 0L,
@@ -331,16 +326,16 @@ data class UserProfile(
     val isOnboardingDone: Boolean = false,
     val isSignedIn: Boolean = false,
     val isGuest: Boolean = true,
-    val fullName: String = "Visitante",
+    val fullName: String = "Guest",
     val email: String = "",
     val phone: String = "",
-    val preferredLocation: String = "Definir localização",
+    val preferredLocation: String = "Sandton — Johannesburg",
     val culinaryPreferences: String = "",
     val notifyReservations: Boolean = true,
     val notifyDailyDishes: Boolean = true,
     val notifyPromotions: Boolean = true,
     val darkMode: Boolean = false,
-    val currency: String = "AOA",
+    val currency: String = "ZAR",
     val language: String = "",
     val consentAccepted: Boolean = false,
     val isTouristMode: Boolean = false

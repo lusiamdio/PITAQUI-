@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,10 +55,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -81,7 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.DailyDishAvailability
-import com.example.data.model.LuandaLocations
+import com.example.data.model.SouthernAfricaLocations
 import com.example.data.model.MenuItemEntity
 import com.example.data.model.PromotionEntity
 import com.example.data.model.RankingEngine
@@ -150,6 +155,7 @@ fun HomeScreen(
     unreadNotifications: Int,
     profile: UserProfile,
     onSelectLocation: (String) -> Unit,
+    onSelectCityLocation: (String, DeviceCoordinates?) -> Unit = { loc, _ -> onSelectLocation(loc) },
     onGpsLocationFound: (DeviceCoordinates) -> Unit,
     onToggleTouristMode: (Boolean) -> Unit = {},
     onSearchClick: () -> Unit,
@@ -388,7 +394,7 @@ fun HomeScreen(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.img_hero_luanda_dining),
-                            contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
+                            contentDescription = tr("Southern Africa Dining", "Gastronomia ZA & MZ", "Gastronomie ZA & MZ"),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -527,7 +533,7 @@ fun HomeScreen(
                 ) {
                     Image(
                         painter = painterResource(R.drawable.img_hero_luanda_dining),
-                        contentDescription = tr("Global Dining", "Gastronomia em Luanda", "Gastronomie"),
+                        contentDescription = tr("Southern Africa Dining", "Gastronomia ZA & MZ", "Gastronomie ZA & MZ"),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -956,12 +962,35 @@ fun HomeScreen(
     }
 
     if (showLocationSheet) {
+        var searchQuery by remember { mutableStateOf("") }
+        var selectedCountryFilter by remember { mutableStateOf("ALL") }
+        val filterOptions = listOf(
+            "ALL" to tr("All", "Todos", "Tous"),
+            "ZA" to "🇿🇦 ZA",
+            "MZ" to "🇲🇿 MZ",
+            "AO" to "🇦🇴 AO",
+            "GLOBAL" to "🌍 " + tr("Global", "Global", "Monde")
+        )
+        val filteredCities = remember(searchQuery, selectedCountryFilter) {
+            val q = searchQuery.trim().lowercase()
+            SouthernAfricaLocations.allCities.filter { city ->
+                val countryOk = selectedCountryFilter == "ALL" || city.countryCode == selectedCountryFilter
+                val queryOk = q.isEmpty() ||
+                    city.label.lowercase().contains(q) ||
+                    city.provinceOrRegion.lowercase().contains(q) ||
+                    city.countryCode.lowercase().contains(q)
+                countryOk && queryOk
+            }
+        }
+
         ModalBottomSheet(onDismissRequest = { showLocationSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     tr("Choose your location", "Escolher localização", "Choisir votre position"),
@@ -969,9 +998,9 @@ fun HomeScreen(
                 )
                 Text(
                     tr(
-                        "GPS location is optional. Use GPS for real distances or select your city/neighborhood manually.",
-                        "A geolocalização GPS é opcional. Use o GPS para calcular distâncias reais ou seleccione manualmente o bairro.",
-                        "La géolocalisation GPS est facultative. Utilisez le GPS pour les distances réelles ou sélectionnez votre quartier."
+                        "Auto-detect with GPS or pick any city in South Africa, Mozambique, Angola, or worldwide.",
+                        "Detecte automaticamente via GPS ou escolha qualquer cidade em África do Sul, Moçambique, Angola ou no mundo.",
+                        "Détection automatique par GPS ou choix manuel partout en Afrique du Sud, Mozambique, Angola ou dans le monde."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = extra.mutedText
@@ -993,7 +1022,7 @@ fun HomeScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("location_gps_btn")
                 ) {
                     if (isFetchingGps) {
@@ -1012,8 +1041,8 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (isFetchingGps) tr("Getting location...", "A obter localização...", "Localisation en cours...")
-                        else tr("Use my GPS location", "Usar minha localização GPS", "Utiliser ma position GPS"),
+                        if (isFetchingGps) tr("Detecting your city...", "A detectar a sua cidade...", "Détection en cours...")
+                        else tr("Auto-detect my location (GPS)", "Detectar automaticamente (GPS)", "Détecter ma position (GPS)"),
                         color = Color.White
                     )
                 }
@@ -1024,57 +1053,129 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                var customCity by remember { mutableStateOf("") }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = customCity,
-                        onValueChange = { customCity = it },
-                        label = { Text(tr("Another city / district", "Outra cidade / bairro", "Autre ville / quartier")) },
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = {
+                            Text(tr("Search or type any city worldwide", "Pesquisar ou escrever cidade", "Rechercher ou saisir une ville"))
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                        },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("location_search_input")
                     )
                     Button(
                         onClick = {
-                            if (customCity.isNotBlank()) {
-                                onSelectLocation(customCity.trim())
+                            val clean = searchQuery.trim()
+                            if (clean.isNotEmpty()) {
+                                onSelectCityLocation(clean, null)
                                 showLocationSheet = false
                             }
                         },
-                        enabled = customCity.isNotBlank(),
-                        modifier = Modifier.height(48.dp)
+                        enabled = searchQuery.isNotBlank(),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(tr("Set", "Definir", "Définir"), color = Color.White)
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                LuandaLocations.neighborhoods.forEach { loc ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                onSelectLocation(loc)
-                                showLocationSheet = false
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = profile.preferredLocation == loc,
-                            onClick = {
-                                onSelectLocation(loc)
-                                showLocationSheet = false
-                            }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(filterOptions) { (code, label) ->
+                        FilterChip(
+                            selected = selectedCountryFilter == code,
+                            onClick = { selectedCountryFilter = code },
+                            label = { Text(label) }
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(loc, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                if (filteredCities.isEmpty() && searchQuery.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            onSelectCityLocation(searchQuery.trim(), null)
+                            showLocationSheet = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            tr(
+                                "Use \"${searchQuery.trim()}\" (Global)",
+                                "Usar \"${searchQuery.trim()}\" (Global)",
+                                "Utiliser « ${searchQuery.trim()} » (Monde)"
+                            )
+                        )
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(filteredCities, key = { "${it.countryCode}_${it.label}" }) { city ->
+                        val flag = when (city.countryCode) {
+                            "ZA" -> "🇿🇦"
+                            "MZ" -> "🇲🇿"
+                            "AO" -> "🇦🇴"
+                            else -> "🌍"
+                        }
+                        val selected = profile.preferredLocation == city.label
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onSelectCityLocation(
+                                        city.label,
+                                        DeviceCoordinates(city.latitude, city.longitude)
+                                    )
+                                    showLocationSheet = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = {
+                                    onSelectCityLocation(
+                                        city.label,
+                                        DeviceCoordinates(city.latitude, city.longitude)
+                                    )
+                                    showLocationSheet = false
+                                }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$flag  ${city.label}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = city.provinceOrRegion,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.mutedText
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

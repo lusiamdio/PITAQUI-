@@ -56,7 +56,7 @@ import com.example.R
 import com.example.data.model.AdminRole
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.DocumentsReviewStatus
-import com.example.data.model.LuandaLocations
+import com.example.data.model.SouthernAfricaLocations
 import com.example.data.model.PayoutRequest
 import com.example.data.model.PayoutStatus
 import com.example.data.model.ReservationEntity
@@ -66,6 +66,7 @@ import com.example.data.model.SubscriptionConfigEntity
 import com.example.data.model.decodePartnerDocs
 import com.example.data.model.isStorefrontComplianceReady
 import com.example.data.repository.AppRole
+import com.example.data.repository.BackendHealth
 import com.example.data.repository.CloudUserProfile
 import com.example.ui.components.DocumentsStatusBadge
 import com.example.ui.components.PayoutStatusBadge
@@ -84,6 +85,9 @@ fun AdminDashboardScreen(
     auditLogs: List<AuditLogEntity>,
     cloudUsers: List<CloudUserProfile>,
     payoutRequests: List<PayoutRequest> = emptyList(),
+    backendHealth: BackendHealth? = null,
+    backendHealthError: String? = null,
+    onRefreshBackendHealth: () -> Unit = {},
     onChangeRole: (AdminRole) -> Unit,
     onUpdateUserRole: (String, AppRole) -> Unit,
     onApproveRestaurant: (RestaurantEntity) -> Unit,
@@ -191,7 +195,7 @@ fun AdminDashboardScreen(
                         Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(tr("Regions & Expansion", "Províncias & Expansão", "Régions & Expansion"), style = MaterialTheme.typography.titleSmall)
-                                LuandaLocations.provinces.forEach { p ->
+                                SouthernAfricaLocations.provinces.forEach { p ->
                                     Text("• $p", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
                                 }
                             }
@@ -207,7 +211,7 @@ fun AdminDashboardScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(rest.name, style = MaterialTheme.typography.titleSmall)
-                                    Text("${rest.ownerName} • ${rest.neighborhood} • NIF: ${rest.nif.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
+                                    Text("${rest.ownerName} • ${rest.neighborhood} • Tax ID/NUIT: ${rest.nif.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall, color = extra.mutedText)
                                 }
                                 Surface(
                                     color = when {
@@ -473,25 +477,68 @@ fun AdminDashboardScreen(
                     }
                 }
                 6 -> item {
-                    Surface(color = extra.warningSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(tr("Global Payments Readiness", "Prontidão de Pagamentos", "Préparation des paiements"), style = MaterialTheme.typography.titleMedium, color = extra.warning)
-                            Text(
-                                tr(
-                                    "Payments are verified directly by restaurants via reference proof with server-ready webhook architecture for:",
-                                    "Os pagamentos são verificados directamente pelos restaurantes com referência de comprovativo, pronto para webhooks seguros:",
-                                    "Les paiements sont vérifiés directement par les restaurants avec référence, prêt pour l'intégration sécurisée :"
-                                ),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                tr(
-                                    "• Mobile / Multicaixa Express\n• Bank transfers & references\n• Corporate B2B invoicing\n• Pay on delivery / pickup",
-                                    "• Multicaixa Express\n• Referências bancárias\n• Transferências corporativas (B2B)\n• Pagamento na entrega / levantamento",
-                                    "• Paiement mobile / Express\n• Virements et références bancaires\n• Facturation entreprise (B2B)\n• Paiement à la livraison"
-                                ),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, extra.cardBorder), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Live Backend & Gateways", "Backend & Gateways ao Vivo", "Backend & Passerelles en direct"), style = MaterialTheme.typography.titleMedium)
+                                    OutlinedButton(onClick = onRefreshBackendHealth, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(tr("Refresh", "Actualizar", "Actualiser"))
+                                    }
+                                }
+                                if (backendHealth != null) {
+                                    val checks = listOf(
+                                        tr("Backend API", "API Backend", "API Backend") to backendHealth.ok,
+                                        tr("Firebase Auth", "Firebase Auth", "Firebase Auth") to backendHealth.firebaseAuthConfigured,
+                                        tr("Stripe (Cards)", "Stripe (Cartões)", "Stripe (Cartes)") to backendHealth.stripeConfigured,
+                                        tr("Stripe Webhooks", "Webhooks Stripe", "Webhooks Stripe") to backendHealth.stripeWebhookConfigured,
+                                        tr("PayFast (ZA)", "PayFast (ZA)", "PayFast (ZA)") to backendHealth.payfastConfigured,
+                                        tr("Ozow EFT (ZA)", "Ozow EFT (ZA)", "Ozow EFT (ZA)") to backendHealth.ozowConfigured,
+                                        tr("M-Pesa (MZ)", "M-Pesa (MZ)", "M-Pesa (MZ)") to backendHealth.mpesaConfigured,
+                                        tr("e-Mola (MZ)", "e-Mola (MZ)", "e-Mola (MZ)") to backendHealth.emolaConfigured,
+                                        tr("Compliance Storage", "Armazenamento Docs", "Stockage conformité") to backendHealth.storageReady
+                                    )
+                                    checks.forEach { (label, active) ->
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                                            Surface(
+                                                color = if (active) extra.successSoft else extra.dangerSoft,
+                                                shape = RoundedCornerShape(99.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (active) tr("Live", "Activo", "Actif") else tr("Key missing", "Chave em falta", "Clé manquante"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (active) extra.success else extra.danger,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Surface(color = extra.warningSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = backendHealthError ?: tr("Backend health not yet checked.", "Estado do backend ainda não verificado.", "État du backend non vérifié."),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extra.warning,
+                                            modifier = Modifier.padding(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Surface(color = extra.infoSoft, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(tr("Supported Payment Rails", "Meios de Pagamento Suportados", "Moyens de paiement pris en charge"), style = MaterialTheme.typography.titleSmall, color = extra.info)
+                                Text(
+                                    tr(
+                                        "• South Africa (ZAR): PayFast, Ozow Instant EFT, SnapScan, Card\n• Mozambique (MZN): Vodacom M-Pesa, Movitel e-Mola, Ponto24, NIB transfer\n• Corporate B2B invoicing\n• Cash on delivery / pickup",
+                                        "• África do Sul (ZAR): PayFast, Ozow EFT, SnapScan, Cartão\n• Moçambique (MZN): M-Pesa, e-Mola, Ponto24, NIB\n• Facturação corporativa (B2B)\n• Pagamento na entrega / levantamento",
+                                        "• Afrique du Sud (ZAR) : PayFast, Ozow EFT, SnapScan, Carte\n• Mozambique (MZN) : M-Pesa, e-Mola, Ponto24, NIB\n• Facturation entreprise (B2B)\n• Paiement à la livraison"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }

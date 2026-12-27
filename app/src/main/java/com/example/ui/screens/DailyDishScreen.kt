@@ -293,7 +293,7 @@ fun DailyDishScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            "${dish.restaurantName} • ${rest?.neighborhood ?: "Luanda"}",
+                                            "${dish.restaurantName} • ${rest?.neighborhood ?: "ZA / MZ"}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.mutedText,
                                             maxLines = 1,

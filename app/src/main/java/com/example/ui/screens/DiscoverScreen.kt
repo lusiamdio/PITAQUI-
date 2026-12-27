@@ -74,6 +74,7 @@ import com.example.ui.components.RestaurantRankingBar
 import com.example.ui.layout.AdaptiveCardRow
 import com.example.ui.layout.LocalWindowSizeClass
 import com.example.ui.theme.LocalPitaquiColors
+import com.example.util.fallbackMapCoords
 import com.example.util.tr
 import kotlin.math.roundToInt
 
@@ -418,19 +419,30 @@ private fun DiscoverMapPane(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     // Land background
                     drawRect(color = Color(0xFFF3EFE8))
-                    // Atlantic Ocean / Baía de Luanda
-                    val seaPath = Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(size.width * 0.48f, 0f)
+                    // Atlantic (Cape Town) & Indian Ocean (Durban / Maputo) coastlines
+                    val westSeaPath = Path().apply {
+                        moveTo(0f, size.height * 0.55f)
                         cubicTo(
-                            size.width * 0.36f, size.height * 0.25f,
-                            size.width * 0.56f, size.height * 0.48f,
-                            size.width * 0.25f, size.height * 0.72f
+                            size.width * 0.14f, size.height * 0.68f,
+                            size.width * 0.18f, size.height * 0.85f,
+                            size.width * 0.30f, size.height
                         )
                         lineTo(0f, size.height)
                         close()
                     }
-                    drawPath(seaPath, color = Color(0xFFCDE6F5))
+                    val eastSeaPath = Path().apply {
+                        moveTo(size.width * 0.92f, 0f)
+                        cubicTo(
+                            size.width * 0.88f, size.height * 0.30f,
+                            size.width * 0.78f, size.height * 0.60f,
+                            size.width * 0.62f, size.height
+                        )
+                        lineTo(size.width, size.height)
+                        lineTo(size.width, 0f)
+                        close()
+                    }
+                    drawPath(westSeaPath, color = Color(0xFFCDE6F5))
+                    drawPath(eastSeaPath, color = Color(0xFFCDE6F5))
                     // Main roads schematic
                     val roadColor = Color(0xFFFFFFFF)
                     drawLine(roadColor, Offset(size.width * 0.45f, 0f), Offset(size.width * 0.85f, size.height), strokeWidth = 10f)
@@ -499,30 +511,13 @@ private fun DiscoverMapPane(
                 // Interactive pins mapped via real GPS bounds when available
                 filtered.forEachIndexed { index, rest ->
                     val useGps = hasGpsBounds && rest.latitude != 0.0 && rest.longitude != 0.0
+                    val (fallbackX, fallbackY) = fallbackMapCoords(rest.neighborhood)
                     val relX = if (useGps) {
                         (0.14f + ((rest.longitude - minLng) / lngSpan).toFloat() * 0.72f).coerceIn(0.08f, 0.86f)
-                    } else when (rest.neighborhood) {
-                        "Ilha do Cabo" -> 0.30f
-                        "Ingombota" -> 0.50f
-                        "Miramar" -> 0.68f
-                        "Maianga" -> 0.56f
-                        "Alvalade" -> 0.64f
-                        "Talatona" -> 0.40f
-                        "Kilamba" -> 0.72f
-                        else -> 0.44f + (index % 3) * 0.14f
-                    }
+                    } else (fallbackX + ((index % 3) - 1) * 0.04f).coerceIn(0.10f, 0.88f)
                     val relY = if (useGps) {
                         (0.18f + (1f - ((rest.latitude - minLat) / latSpan).toFloat()) * 0.48f).coerceIn(0.14f, 0.66f)
-                    } else when (rest.neighborhood) {
-                        "Ilha do Cabo" -> 0.16f
-                        "Miramar" -> 0.24f
-                        "Ingombota" -> 0.34f
-                        "Maianga" -> 0.44f
-                        "Alvalade" -> 0.50f
-                        "Talatona" -> 0.60f
-                        "Kilamba" -> 0.56f
-                        else -> 0.24f + (index % 4) * 0.12f
-                    }
+                    } else (fallbackY + ((index % 2) * 0.04f)).coerceIn(0.16f, 0.72f)
                     val isSelected = activeRest.id == rest.id
                     val pinX = (relX * mapW).roundToInt().coerceIn(8, (mapW - 90f).roundToInt().coerceAtLeast(8))
                     val pinY = (relY * mapH).roundToInt().coerceIn(58, (mapH - 190f).roundToInt().coerceAtLeast(58))

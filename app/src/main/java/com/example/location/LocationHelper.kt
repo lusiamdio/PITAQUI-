@@ -4,12 +4,20 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
+import android.os.Build
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.net.URLEncoder
+import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -40,6 +48,76 @@ suspend fun fetchCurrentCoordinates(context: Context): DeviceCoordinates? {
     }
 }
 
+private fun formatAddressLabel(address: Address): String? {
+    val city = address.locality ?: address.subAdminArea ?: address.adminArea
+    val sub = address.subLocality?.takeIf { !it.equals(city, ignoreCase = true) }
+    val country = address.countryName
+    val parts = buildList {
+        if (!sub.isNullOrBlank() && !city.isNullOrBlank()) {
+            add("$sub — $city")
+        } else if (!city.isNullOrBlank()) {
+            add(city)
+        }
+        if (!country.isNullOrBlank()) {
+            add(country)
+        }
+    }
+    return parts.joinToString(", ").takeIf { it.isNotBlank() }
+}
+
+/**
+ * Resolves GPS coordinates into a human-readable global label like "Maputo, Mozambique" or "Luanda, Angola".
+ */
+suspend fun reverseGeocodeLocation(context: Context, coords: DeviceCoordinates): String? =
+    withContext(Dispatchers.IO) {
+        if (!Geocoder.isPresent()) return@withContext null
+        try {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { cont ->
+                    geocoder.getFromLocation(coords.latitude, coords.longitude, 1) { addresses ->
+                        if (cont.isActive) {
+                            cont.resume(addresses.firstOrNull()?.let(::formatAddressLabel))
+                        }
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocation(coords.latitude, coords.longitude, 1)
+                    ?.firstOrNull()
+                    ?.let(::formatAddressLabel)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+/**
+ * Resolves a manually typed global city/address into canonical label + coordinates for live distances.
+ */
+suspend fun forwardGeocodeCity(context: Context, query: String): Pair<String, DeviceCoordinates>? =
+    withContext(Dispatchers.IO) {
+        val clean = query.trim()
+        if (clean.length < 2 || !Geocoder.isPresent()) return@withContext null
+        try {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            val address = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { cont ->
+                    geocoder.getFromLocationName(clean, 1) { addresses ->
+                        if (cont.isActive) cont.resume(addresses.firstOrNull())
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocationName(clean, 1)?.firstOrNull()
+            } ?: return@withContext null
+            val label = formatAddressLabel(address) ?: clean
+            label to DeviceCoordinates(address.latitude, address.longitude)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
 /**
  * Haversine distance rounded to 1 decimal place in km.
  */
@@ -69,7 +147,7 @@ fun openGoogleMapsPlace(
     val query = if (latitude != null && longitude != null) {
         "$latitude,$longitude(${URLEncoder.encode(name, "UTF-8")})"
     } else {
-        URLEncoder.encode("$name $address Luanda Angola".trim(), "UTF-8")
+        URLEncoder.encode("$name $address".trim(), "UTF-8")
     }
     val geoUri = if (latitude != null && longitude != null) {
         Uri.parse("geo:$latitude,$longitude?q=$query")
@@ -85,7 +163,7 @@ fun openGoogleMapsPlace(
         val webQuery = if (latitude != null && longitude != null) {
             "$latitude,$longitude"
         } else {
-            URLEncoder.encode("$name $address Luanda Angola".trim(), "UTF-8")
+            URLEncoder.encode("$name $address".trim(), "UTF-8")
         }
         openExternalUrl(context, "https://www.google.com/maps/search/?api=1&query=$webQuery")
     }
@@ -100,7 +178,7 @@ fun openGoogleMapsDirections(
     val dest = if (latitude != null && longitude != null) {
         "$latitude,$longitude"
     } else {
-        URLEncoder.encode("$destinationLabel Luanda Angola", "UTF-8")
+        URLEncoder.encode(destinationLabel.trim(), "UTF-8")
     }
     val navUri = Uri.parse("google.navigation:q=$dest")
     val navIntent = Intent(Intent.ACTION_VIEW, navUri).apply {

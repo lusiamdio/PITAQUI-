@@ -312,9 +312,9 @@ fun ProfileScreen(
                 icon = Icons.Filled.Description,
                 title = tr("Architecture, Payments & Roadmap", "Arquitectura, Pagamentos & Roadmap", "Architecture, Paiements & Feuille de route"),
                 subtitle = tr(
-                    "Database, APIs, Multicaixa Express readiness & data protection",
-                    "Base de dados, APIs, prontidão Multicaixa Express e conformidade APD",
-                    "Base de données, APIs, préparation paiements et conformité APD"
+                    "Database, APIs, PayFast / M-Pesa readiness & POPIA privacy",
+                    "Base de dados, APIs, PayFast / M-Pesa / e-Mola e POPIA",
+                    "Base de données, APIs, PayFast / M-Pesa et confidentialité"
                 ),
                 onClick = onOpenArchitectureDocs,
                 testTag = "open_architecture_docs"
@@ -513,9 +513,9 @@ fun ProfileScreen(
                     Icon(Icons.Filled.Security, contentDescription = null, tint = extra.info)
                     Text(
                         tr(
-                            "Data protection: architecture aligned with global privacy standards and Angola's APD framework. Protected by Google Sign-In and server-enforced Firestore roles.",
-                            "Protecção de dados: arquitectura alinhada com a legislação angolana (Agência de Protecção de Dados — APD). Sessão protegida por Google Sign-In e regras de acesso por função (RBAC) no Firebase Firestore.",
-                            "Protection des données : architecture alignée avec les normes internationales et l'APD Angola. Protégée par Google Sign-In et des règles d'accès Firestore côté serveur."
+                            "Data protection: architecture aligned with South Africa's POPIA and Mozambique's data protection standards. Protected by Google Sign-In and server-enforced Firestore roles.",
+                            "Protecção de dados: arquitectura alinhada com a POPIA (África do Sul) e a legislação de protecção de dados de Moçambique. Sessão protegida por Google Sign-In e regras RBAC no Firestore.",
+                            "Protection des données : alignée sur POPIA (Afrique du Sud) et le cadre mozambicain. Protégée par Google Sign-In et des règles Firestore côté serveur."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = extra.info

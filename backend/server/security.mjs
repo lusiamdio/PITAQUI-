@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
-const ALLOWED_CURRENCIES = new Set(["aoa", "usd", "eur", "brl", "gbp"]);
+const ALLOWED_CURRENCIES = new Set(["zar", "mzn", "usd", "eur", "brl", "gbp", "aoa"]);
 const ALLOWED_DOC_TYPES = new Set([
   "BUSINESS_LICENSE",
   "TAX_CERTIFICATE",

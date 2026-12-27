@@ -2,7 +2,16 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FinanceLedger } from "./ledger.mjs";
-import { createStripePaymentIntent, initiateMulticaixaExpressPayment } from "./providers.mjs";
+import {
+  createStripePaymentIntent,
+  initiateEmolaMozPayment,
+  initiateMpesaMozPayment,
+  initiateMulticaixaExpressPayment,
+  initiateOzowPayment,
+  initiatePayFastPayment,
+  verifyOzowNotificationHash,
+  verifyPayFastSignature,
+} from "./providers.mjs";
 import {
   isAdminCaller,
   verifyFirebaseIdToken,
@@ -60,6 +69,23 @@ export function createPitaquiServer(options = {}) {
     stripeSecretKey: options.stripeSecretKey ?? process.env.STRIPE_SECRET_KEY ?? "",
     stripePublishableKey: options.stripePublishableKey ?? process.env.STRIPE_PUBLISHABLE_KEY ?? "",
     stripeWebhookSecret: options.stripeWebhookSecret ?? process.env.STRIPE_WEBHOOK_SECRET ?? "",
+    payfastMerchantId: options.payfastMerchantId ?? process.env.PAYFAST_MERCHANT_ID ?? "",
+    payfastMerchantKey: options.payfastMerchantKey ?? process.env.PAYFAST_MERCHANT_KEY ?? "",
+    payfastPassphrase: options.payfastPassphrase ?? process.env.PAYFAST_PASSPHRASE ?? "",
+    payfastSandbox: Boolean(options.payfastSandbox ?? (process.env.PAYFAST_SANDBOX === "true")),
+    ozowSiteCode: options.ozowSiteCode ?? process.env.OZOW_SITE_CODE ?? "",
+    ozowApiKey: options.ozowApiKey ?? process.env.OZOW_API_KEY ?? "",
+    ozowPrivateKey: options.ozowPrivateKey ?? process.env.OZOW_PRIVATE_KEY ?? "",
+    ozowSandbox: Boolean(options.ozowSandbox ?? (process.env.OZOW_SANDBOX === "true")),
+    mpesaApiUrl: options.mpesaApiUrl ?? process.env.MPESA_API_URL ?? "",
+    mpesaApiKey: options.mpesaApiKey ?? process.env.MPESA_API_KEY ?? "",
+    mpesaPublicKey: options.mpesaPublicKey ?? process.env.MPESA_PUBLIC_KEY ?? "",
+    mpesaServiceProviderCode: options.mpesaServiceProviderCode ?? process.env.MPESA_SERVICE_PROVIDER_CODE ?? "",
+    mpesaWebhookSecret: options.mpesaWebhookSecret ?? process.env.MPESA_WEBHOOK_SECRET ?? "",
+    emolaApiUrl: options.emolaApiUrl ?? process.env.EMOLA_API_URL ?? "",
+    emolaMerchantId: options.emolaMerchantId ?? process.env.EMOLA_MERCHANT_ID ?? "",
+    emolaApiKey: options.emolaApiKey ?? process.env.EMOLA_API_KEY ?? "",
+    emolaWebhookSecret: options.emolaWebhookSecret ?? process.env.EMOLA_WEBHOOK_SECRET ?? "",
     multicaixaApiUrl: options.multicaixaApiUrl ?? process.env.MULTICAIXA_API_URL ?? "",
     multicaixaMerchantId: options.multicaixaMerchantId ?? process.env.MULTICAIXA_MERCHANT_ID ?? "",
     multicaixaApiKey: options.multicaixaApiKey ?? process.env.MULTICAIXA_API_KEY ?? "",
@@ -130,6 +156,10 @@ export function createPitaquiServer(options = {}) {
             ok: true,
             stripeConfigured: Boolean(config.stripeSecretKey),
             stripeWebhookConfigured: Boolean(config.stripeWebhookSecret),
+            payfastConfigured: Boolean(config.payfastMerchantId && config.payfastMerchantKey),
+            ozowConfigured: Boolean(config.ozowSiteCode && config.ozowApiKey && config.ozowPrivateKey),
+            mpesaConfigured: Boolean(config.mpesaApiUrl && config.mpesaApiKey && config.mpesaServiceProviderCode),
+            emolaConfigured: Boolean(config.emolaApiUrl && config.emolaMerchantId && config.emolaApiKey),
             multicaixaConfigured: Boolean(config.multicaixaApiUrl && config.multicaixaMerchantId && config.multicaixaApiKey),
             firebaseAuthConfigured: Boolean(config.firebaseProjectId),
             storageReady: true,
@@ -163,7 +193,87 @@ export function createPitaquiServer(options = {}) {
         return;
       }
 
-      // 3. Multicaixa Express Webhook (HMAC signature verified)
+      // 3a. PayFast South Africa ITN Webhook (MD5 signature verified)
+      if (method === "POST" && url.pathname === "/v1/payments/payfast/webhook") {
+        const rawBody = await readRawBody(req, MAX_JSON_BYTES);
+        const formParams = Object.fromEntries(new URLSearchParams(rawBody.toString("utf8")).entries());
+        if (!verifyPayFastSignature(formParams, config.payfastPassphrase)) {
+          sendJson(res, 400, { error: "Invalid PayFast ITN signature" });
+          return;
+        }
+        const ref = String(formParams.m_payment_id || "");
+        const pfStatus = String(formParams.payment_status || "").toUpperCase();
+        const mappedStatus = pfStatus === "COMPLETE" ? "PAID" : pfStatus === "CANCELLED" ? "PENDING" : null;
+        if (ref && mappedStatus) {
+          const result = ledger.markOrderPaymentByProviderId(ref, mappedStatus, formParams.pf_payment_id || ref);
+          sendJson(res, 200, { received: true, duplicate: result.duplicate, updated: Boolean(result.order) });
+          return;
+        }
+        sendJson(res, 200, { received: true, ignored: true });
+        return;
+      }
+
+      // 3b. Ozow Instant EFT Webhook (SHA-512 hash verified)
+      if (method === "POST" && url.pathname === "/v1/payments/ozow/webhook") {
+        const rawBody = await readRawBody(req, MAX_JSON_BYTES);
+        const payload = JSON.parse(rawBody.toString("utf8"));
+        if (!verifyOzowNotificationHash(payload, config.ozowPrivateKey)) {
+          sendJson(res, 400, { error: "Invalid Ozow notification hash" });
+          return;
+        }
+        const ref = String(payload.TransactionReference || "");
+        const ozStatus = String(payload.Status || "").toUpperCase();
+        const mappedStatus = ozStatus === "COMPLETE" ? "PAID" : (ozStatus === "CANCELLED" || ozStatus === "ERROR") ? "PENDING" : null;
+        if (ref && mappedStatus) {
+          const result = ledger.markOrderPaymentByProviderId(ref, mappedStatus, payload.TransactionId || ref);
+          sendJson(res, 200, { received: true, duplicate: result.duplicate, updated: Boolean(result.order) });
+          return;
+        }
+        sendJson(res, 200, { received: true, ignored: true });
+        return;
+      }
+
+      // 3c. Vodacom M-Pesa Mozambique Webhook (HMAC signature verified)
+      if (method === "POST" && url.pathname === "/v1/payments/mpesa/webhook") {
+        const rawBody = await readRawBody(req, MAX_JSON_BYTES);
+        const sig = req.headers["x-pitaqui-signature"];
+        if (!verifyHmacWebhookSignature(rawBody, sig, config.mpesaWebhookSecret)) {
+          sendJson(res, 400, { error: "Invalid M-Pesa webhook signature" });
+          return;
+        }
+        const event = JSON.parse(rawBody.toString("utf8"));
+        const ref = String(event?.reference || event?.output_TransactionID || "");
+        const nextStatus = event?.status === "PAID" ? "PAID" : event?.status === "FAILED" ? "PENDING" : null;
+        if (ref && nextStatus) {
+          const result = ledger.markOrderPaymentByProviderId(ref, nextStatus, event?.eventId || ref);
+          sendJson(res, 200, { received: true, duplicate: result.duplicate, updated: Boolean(result.order) });
+          return;
+        }
+        sendJson(res, 200, { received: true, ignored: true });
+        return;
+      }
+
+      // 3d. Movitel e-Mola Mozambique Webhook (HMAC signature verified)
+      if (method === "POST" && url.pathname === "/v1/payments/emola/webhook") {
+        const rawBody = await readRawBody(req, MAX_JSON_BYTES);
+        const sig = req.headers["x-pitaqui-signature"];
+        if (!verifyHmacWebhookSignature(rawBody, sig, config.emolaWebhookSecret)) {
+          sendJson(res, 400, { error: "Invalid e-Mola webhook signature" });
+          return;
+        }
+        const event = JSON.parse(rawBody.toString("utf8"));
+        const ref = String(event?.reference || "");
+        const nextStatus = event?.status === "PAID" ? "PAID" : event?.status === "FAILED" ? "PENDING" : null;
+        if (ref && nextStatus) {
+          const result = ledger.markOrderPaymentByProviderId(ref, nextStatus, event?.eventId || ref);
+          sendJson(res, 200, { received: true, duplicate: result.duplicate, updated: Boolean(result.order) });
+          return;
+        }
+        sendJson(res, 200, { received: true, ignored: true });
+        return;
+      }
+
+      // 3e. Legacy Multicaixa Express Webhook (HMAC signature verified)
       if (method === "POST" && url.pathname === "/v1/payments/multicaixa/webhook") {
         const rawBody = await readRawBody(req, MAX_JSON_BYTES);
         const sig = req.headers["x-pitaqui-signature"];
@@ -191,7 +301,7 @@ export function createPitaquiServer(options = {}) {
         const restaurantId = Number(body.restaurantId);
         const restaurantOwnerUid = String(body.restaurantOwnerUid || "").trim();
         const amountKz = Math.round(Number(body.amountKz));
-        const currency = String(body.currency || "aoa").toLowerCase();
+        const currency = String(body.currency || "zar").toLowerCase();
         if (!orderId || !Number.isInteger(restaurantId) || restaurantId <= 0 || amountKz <= 0) {
           sendJson(res, 400, { error: "orderId, restaurantId, and positive amountKz are required" }, corsOrigin);
           return;
@@ -221,7 +331,161 @@ export function createPitaquiServer(options = {}) {
         return;
       }
 
-      // 5. Multicaixa Express payment initiation (authenticated, server secret only)
+      // 4a. PayFast South Africa initiation (authenticated)
+      if (method === "POST" && url.pathname === "/v1/payments/payfast/initiate") {
+        const caller = await requireAuth(req);
+        const body = JSON.parse((await readRawBody(req, MAX_JSON_BYTES)).toString("utf8"));
+        const orderId = String(body.orderId || "").trim();
+        const restaurantId = Number(body.restaurantId);
+        const restaurantOwnerUid = String(body.restaurantOwnerUid || "").trim();
+        const amountKz = Math.round(Number(body.amountKz));
+        if (!orderId || !Number.isInteger(restaurantId) || restaurantId <= 0 || amountKz <= 0) {
+          sendJson(res, 400, { error: "orderId, restaurantId, and positive amountKz are required" }, corsOrigin);
+          return;
+        }
+        const initiated = initiatePayFastPayment({
+          merchantId: config.payfastMerchantId,
+          merchantKey: config.payfastMerchantKey,
+          passphrase: config.payfastPassphrase,
+          sandbox: config.payfastSandbox,
+          publicBaseUrl: config.publicBaseUrl,
+          orderId,
+          amountZar: amountKz,
+          itemName: body.itemName || `PITAQUI Order ${orderId}`,
+          customerEmail: caller.email,
+        });
+        ledger.recordOrder({
+          orderId,
+          userId: caller.uid,
+          restaurantId,
+          restaurantOwnerUid,
+          totalKz: amountKz,
+          currency: "ZAR",
+          paymentMethod: "PAYFAST",
+          paymentStatus: initiated.status,
+          paymentReference: initiated.paymentReference,
+          providerPaymentId: initiated.paymentReference,
+        });
+        sendJson(res, 201, initiated, corsOrigin);
+        return;
+      }
+
+      // 4b. Ozow Instant EFT South Africa initiation (authenticated)
+      if (method === "POST" && url.pathname === "/v1/payments/ozow/initiate") {
+        const caller = await requireAuth(req);
+        const body = JSON.parse((await readRawBody(req, MAX_JSON_BYTES)).toString("utf8"));
+        const orderId = String(body.orderId || "").trim();
+        const restaurantId = Number(body.restaurantId);
+        const restaurantOwnerUid = String(body.restaurantOwnerUid || "").trim();
+        const amountKz = Math.round(Number(body.amountKz));
+        if (!orderId || !Number.isInteger(restaurantId) || restaurantId <= 0 || amountKz <= 0) {
+          sendJson(res, 400, { error: "orderId, restaurantId, and positive amountKz are required" }, corsOrigin);
+          return;
+        }
+        const initiated = await initiateOzowPayment({
+          siteCode: config.ozowSiteCode,
+          apiKey: config.ozowApiKey,
+          privateKey: config.ozowPrivateKey,
+          sandbox: config.ozowSandbox,
+          publicBaseUrl: config.publicBaseUrl,
+          orderId,
+          amountZar: amountKz,
+          fetchImpl,
+        });
+        ledger.recordOrder({
+          orderId,
+          userId: caller.uid,
+          restaurantId,
+          restaurantOwnerUid,
+          totalKz: amountKz,
+          currency: "ZAR",
+          paymentMethod: "OZOW",
+          paymentStatus: initiated.status,
+          paymentReference: initiated.paymentReference,
+          providerPaymentId: initiated.paymentReference,
+        });
+        sendJson(res, 201, initiated, corsOrigin);
+        return;
+      }
+
+      // 4c. Vodacom M-Pesa Mozambique initiation (authenticated)
+      if (method === "POST" && url.pathname === "/v1/payments/mpesa/initiate") {
+        const caller = await requireAuth(req);
+        const body = JSON.parse((await readRawBody(req, MAX_JSON_BYTES)).toString("utf8"));
+        const orderId = String(body.orderId || "").trim();
+        const restaurantId = Number(body.restaurantId);
+        const restaurantOwnerUid = String(body.restaurantOwnerUid || "").trim();
+        const amountKz = Math.round(Number(body.amountKz));
+        const customerPhone = String(body.customerPhone || "");
+        if (!orderId || !Number.isInteger(restaurantId) || restaurantId <= 0 || amountKz <= 0) {
+          sendJson(res, 400, { error: "orderId, restaurantId, and positive amountKz are required" }, corsOrigin);
+          return;
+        }
+        const initiated = await initiateMpesaMozPayment({
+          apiBaseUrl: config.mpesaApiUrl,
+          apiKey: config.mpesaApiKey,
+          publicKey: config.mpesaPublicKey,
+          serviceProviderCode: config.mpesaServiceProviderCode,
+          orderId,
+          amountMzn: amountKz,
+          customerPhone,
+          fetchImpl,
+        });
+        ledger.recordOrder({
+          orderId,
+          userId: caller.uid,
+          restaurantId,
+          restaurantOwnerUid,
+          totalKz: amountKz,
+          currency: "MZN",
+          paymentMethod: "MPESA",
+          paymentStatus: initiated.status,
+          paymentReference: initiated.paymentReference,
+          providerPaymentId: initiated.paymentReference,
+        });
+        sendJson(res, 201, initiated, corsOrigin);
+        return;
+      }
+
+      // 4d. Movitel e-Mola Mozambique initiation (authenticated)
+      if (method === "POST" && url.pathname === "/v1/payments/emola/initiate") {
+        const caller = await requireAuth(req);
+        const body = JSON.parse((await readRawBody(req, MAX_JSON_BYTES)).toString("utf8"));
+        const orderId = String(body.orderId || "").trim();
+        const restaurantId = Number(body.restaurantId);
+        const restaurantOwnerUid = String(body.restaurantOwnerUid || "").trim();
+        const amountKz = Math.round(Number(body.amountKz));
+        const customerPhone = String(body.customerPhone || "");
+        if (!orderId || !Number.isInteger(restaurantId) || restaurantId <= 0 || amountKz <= 0) {
+          sendJson(res, 400, { error: "orderId, restaurantId, and positive amountKz are required" }, corsOrigin);
+          return;
+        }
+        const initiated = await initiateEmolaMozPayment({
+          apiBaseUrl: config.emolaApiUrl,
+          merchantId: config.emolaMerchantId,
+          apiKey: config.emolaApiKey,
+          orderId,
+          amountMzn: amountKz,
+          customerPhone,
+          fetchImpl,
+        });
+        ledger.recordOrder({
+          orderId,
+          userId: caller.uid,
+          restaurantId,
+          restaurantOwnerUid,
+          totalKz: amountKz,
+          currency: "MZN",
+          paymentMethod: "EMOLA",
+          paymentStatus: initiated.status,
+          paymentReference: initiated.paymentReference,
+          providerPaymentId: initiated.paymentReference,
+        });
+        sendJson(res, 201, initiated, corsOrigin);
+        return;
+      }
+
+      // 5. Legacy Multicaixa Express payment initiation (authenticated, server secret only)
       if (method === "POST" && url.pathname === "/v1/payments/multicaixa/initiate") {
         const caller = await requireAuth(req);
         const body = JSON.parse((await readRawBody(req, MAX_JSON_BYTES)).toString("utf8"));
@@ -249,8 +513,8 @@ export function createPitaquiServer(options = {}) {
           restaurantId,
           restaurantOwnerUid,
           totalKz: amountKz,
-          currency: "AOA",
-          paymentMethod: "MULTICAIXA_EXPRESS",
+          currency: "MZN",
+          paymentMethod: "MPESA",
           paymentStatus: initiated.status,
           paymentReference: initiated.paymentReference,
           providerPaymentId: initiated.paymentReference,

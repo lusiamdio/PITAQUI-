@@ -173,14 +173,14 @@ class RankingAndPayoutTest {
         restaurantOwnerUid = "owner1",
         restaurantName = "Test",
         customerName = "Guest",
-        customerPhone = "+244900000000",
+        customerPhone = "+27820000000",
         fulfillmentType = com.example.data.model.FulfillmentType.DELIVERY,
         itemsSummary = "1x Dish",
         itemCount = 1,
         subtotalKz = totalKz,
         deliveryFeeKz = 0,
         totalKz = totalKz,
-        paymentMethod = com.example.data.model.PaymentMethod.MULTICAIXA_EXPRESS,
+        paymentMethod = com.example.data.model.PaymentMethod.PAYFAST,
         paymentStatus = paymentStatus,
         orderStatus = orderStatus
     )

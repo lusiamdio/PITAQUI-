@@ -25,6 +25,10 @@ data class BackendHealth(
     val ok: Boolean,
     val stripeConfigured: Boolean,
     val stripeWebhookConfigured: Boolean,
+    val payfastConfigured: Boolean = false,
+    val ozowConfigured: Boolean = false,
+    val mpesaConfigured: Boolean = false,
+    val emolaConfigured: Boolean = false,
     val multicaixaConfigured: Boolean,
     val firebaseAuthConfigured: Boolean,
     val storageReady: Boolean
@@ -49,6 +53,12 @@ data class StripeIntentResponse(
 data class MulticaixaInitiatedResponse(
     val paymentReference: String,
     val status: String
+)
+
+data class GatewayInitiatedResponse(
+    val paymentReference: String,
+    val redirectUrl: String = "",
+    val status: String = "AWAITING_CONFIRMATION"
 )
 
 /**
@@ -91,6 +101,10 @@ class BackendApiClient(
                     ok = obj.optBoolean("ok", false),
                     stripeConfigured = obj.optBoolean("stripeConfigured", false),
                     stripeWebhookConfigured = obj.optBoolean("stripeWebhookConfigured", false),
+                    payfastConfigured = obj.optBoolean("payfastConfigured", false),
+                    ozowConfigured = obj.optBoolean("ozowConfigured", false),
+                    mpesaConfigured = obj.optBoolean("mpesaConfigured", false),
+                    emolaConfigured = obj.optBoolean("emolaConfigured", false),
                     multicaixaConfigured = obj.optBoolean("multicaixaConfigured", false),
                     firebaseAuthConfigured = obj.optBoolean("firebaseAuthConfigured", false),
                     storageReady = obj.optBoolean("storageReady", false)
@@ -166,7 +180,7 @@ class BackendApiClient(
         restaurantId: Long,
         restaurantOwnerUid: String,
         amountKz: Int,
-        currency: String = "aoa"
+        currency: String = "zar"
     ): Result<StripeIntentResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val token = requireIdToken()
@@ -230,6 +244,100 @@ class BackendApiClient(
                 }
                 MulticaixaInitiatedResponse(
                     paymentReference = obj.optString("paymentReference"),
+                    status = obj.optString("status", "AWAITING_CONFIRMATION")
+                )
+            }
+        }
+    }
+
+    suspend fun initiatePayFast(
+        orderId: String,
+        restaurantId: Long,
+        restaurantOwnerUid: String,
+        amountKz: Int,
+        itemName: String = "PITAQUI Order"
+    ): Result<GatewayInitiatedResponse> = initiateGateway(
+        path = "/v1/payments/payfast/initiate",
+        label = "PayFast",
+        payload = JSONObject()
+            .put("orderId", orderId)
+            .put("restaurantId", restaurantId)
+            .put("restaurantOwnerUid", restaurantOwnerUid)
+            .put("amountKz", amountKz)
+            .put("itemName", itemName)
+    )
+
+    suspend fun initiateOzow(
+        orderId: String,
+        restaurantId: Long,
+        restaurantOwnerUid: String,
+        amountKz: Int
+    ): Result<GatewayInitiatedResponse> = initiateGateway(
+        path = "/v1/payments/ozow/initiate",
+        label = "Ozow Instant EFT",
+        payload = JSONObject()
+            .put("orderId", orderId)
+            .put("restaurantId", restaurantId)
+            .put("restaurantOwnerUid", restaurantOwnerUid)
+            .put("amountKz", amountKz)
+    )
+
+    suspend fun initiateMpesa(
+        orderId: String,
+        restaurantId: Long,
+        restaurantOwnerUid: String,
+        amountKz: Int,
+        customerPhone: String
+    ): Result<GatewayInitiatedResponse> = initiateGateway(
+        path = "/v1/payments/mpesa/initiate",
+        label = "M-Pesa Mozambique",
+        payload = JSONObject()
+            .put("orderId", orderId)
+            .put("restaurantId", restaurantId)
+            .put("restaurantOwnerUid", restaurantOwnerUid)
+            .put("amountKz", amountKz)
+            .put("customerPhone", customerPhone)
+    )
+
+    suspend fun initiateEmola(
+        orderId: String,
+        restaurantId: Long,
+        restaurantOwnerUid: String,
+        amountKz: Int,
+        customerPhone: String
+    ): Result<GatewayInitiatedResponse> = initiateGateway(
+        path = "/v1/payments/emola/initiate",
+        label = "e-Mola Mozambique",
+        payload = JSONObject()
+            .put("orderId", orderId)
+            .put("restaurantId", restaurantId)
+            .put("restaurantOwnerUid", restaurantOwnerUid)
+            .put("amountKz", amountKz)
+            .put("customerPhone", customerPhone)
+    )
+
+    private suspend fun initiateGateway(
+        path: String,
+        label: String,
+        payload: JSONObject
+    ): Result<GatewayInitiatedResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = requireIdToken()
+            val req = Request.Builder()
+                .url("${baseUrl()}$path")
+                .header("Authorization", "Bearer $token")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            httpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                if (!res.isSuccessful) {
+                    throw IllegalStateException(obj.optString("error").ifBlank { "$label init failed (HTTP ${res.code})" })
+                }
+                GatewayInitiatedResponse(
+                    paymentReference = obj.optString("paymentReference"),
+                    redirectUrl = obj.optString("redirectUrl", ""),
                     status = obj.optString("status", "AWAITING_CONFIRMATION")
                 )
             }

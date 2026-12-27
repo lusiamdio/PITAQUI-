@@ -843,7 +843,8 @@ fun BusinessPortalScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Dish name", "Nome do prato", "Nom du plat")) }, singleLine = true)
-                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text(tr("Price (Kz)", "Preço (Kz)", "Prix (Kz)")) }, singleLine = true)
+                    val currencySym = com.example.util.LocalAppCurrency.current.symbol
+                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text(tr("Price ($currencySym)", "Preço ($currencySym)", "Prix ($currencySym)")) }, singleLine = true)
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(tr("Description", "Descrição", "Description")) })
                     if (addAsDaily) {
                         OutlinedTextField(value = stockText, onValueChange = { stockText = it }, label = { Text(tr("Available quantity", "Quantidade disponível", "Quantité disponible")) }, singleLine = true)
@@ -1031,7 +1032,7 @@ private fun RegisterRestaurantForm(onSubmit: (RestaurantEntity) -> Unit) {
         OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text(tr("Owner / Manager", "Proprietário / Responsável", "Propriétaire / Gérant")) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(tr("Phone", "Telefone", "Téléphone")) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(tr("Email", "Email", "E-mail")) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = nif, onValueChange = { nif = it }, label = { Text(tr("Tax ID / NIF (optional)", "NIF (opcional)", "N° fiscal (optionnel)")) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = nif, onValueChange = { nif = it }, label = { Text(tr("Tax ID / SARS / NUIT (optional)", "NUIT / SARS / CIPC (opcional)", "N° fiscal / NUIT (optionnel)")) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = neighborhood, onValueChange = { neighborhood = it }, label = { Text(tr("Neighborhood / City", "Bairro / Cidade", "Quartier / Ville")) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(tr("Full address", "Endereço completo", "Adresse complète")) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text(tr("Seating capacity", "Capacidade de lugares", "Capacité en places")) }, modifier = Modifier.fillMaxWidth())

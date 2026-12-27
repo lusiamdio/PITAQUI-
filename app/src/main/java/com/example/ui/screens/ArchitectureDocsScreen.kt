@@ -52,13 +52,13 @@ fun ArchitectureDocsScreen(onBack: () -> Unit) {
                 "• Vitrines de restaurantes e catálogos em tempo real\n• Actualização de stock do Prato do Dia com esgotado automático\n• Pedidos, verificação de pagamento e seguimento de entrega em tempo real\n• Reservas de mesa e confirmação pelo parceiro em tempo real\n• Controlo de acesso zero-trust para Business, Corporate e Admin",
                 "• Vitrines de restaurants et menus en temps réel\n• Stock des plats du jour avec épuisement automatique\n• Commandes, vérification de paiement et suivi de livraison en direct\n• Réservations de tables et confirmation en temps réel\n• Contrôle d'accès zéro confiance pour Business, Corporate et Admin"
             ),
-        tr("4. Digital Payments", "4. Pagamentos Digitais", "4. Paiements numériques") to
+        tr("4. Digital Payments (ZA & MZ)", "4. Pagamentos Digitais (ZA & MZ)", "4. Paiements numériques (ZA & MZ)") to
             tr(
-                "• Designed for Multicaixa Express, Bank References (AOA), Card & Corporate Transfers.\n• Payment confirmations are verified by the restaurant partner or server webhook.",
-                "• Arquitectado para Multicaixa Express, Referências Bancárias (AOA), Cartão e Transferências Corporativas.\n• Confirmações de pagamento validadas pelo restaurante parceiro ou webhook no servidor.",
-                "• Conçu pour Multicaixa Express, références bancaires (AOA), carte et virements entreprises.\n• Confirmations vérifiées par le restaurant partenaire ou par webhook serveur."
+                "• South Africa (ZAR): PayFast, Ozow Instant EFT, SnapScan / Zapper QR, Card & Corporate EFT.\n• Mozambique (MZN): M-Pesa, e-Mola, Ponto24 / SIMOrede, NIB Bank Transfer & Card.\n• Payment confirmations are verified by the restaurant partner or server webhook.",
+                "• África do Sul (ZAR): PayFast, Ozow Instant EFT, SnapScan / Zapper QR, Cartão e EFT Corporativo.\n• Moçambique (MZN): M-Pesa, e-Mola, Ponto24 / SIMOrede, Transferência NIB e Cartão.\n• Confirmações de pagamento validadas pelo parceiro ou webhook no servidor.",
+                "• Afrique du Sud (ZAR) : PayFast, Ozow EFT, SnapScan, Carte et virement entreprise.\n• Mozambique (MZN) : M-Pesa, e-Mola, Ponto24, Virement NIB et Carte.\n• Confirmations vérifiées par le partenaire ou webhook serveur."
             ),
-        tr("5. Security & APD Compliance (Angola / Global)", "5. Segurança e Conformidade APD (Angola / Global)", "5. Sécurité et conformité APD (Angola / Global)") to
+        tr("5. Security, POPIA (ZA) & Mozambique Privacy", "5. Segurança, POPIA (ZA) & Moçambique", "5. Sécurité, POPIA (ZA) & Mozambique") to
             tr(
                 "• Optional geolocation with manual city/neighborhood selection.\n• In-app account and personal data deletion available in Profile.\n• Immutable audit logs for admin actions and review moderation.",
                 "• Geolocalização opcional com selecção manual por cidade/bairro.\n• Eliminação de conta e dados pessoais disponível no Perfil.\n• Registo de auditoria imutável para acções administrativas e moderação.",

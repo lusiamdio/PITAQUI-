@@ -159,6 +159,8 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val incomingReservations by viewModel.incomingReservations.collectAsStateWithLifecycle()
     val cartRestaurantId by viewModel.cartRestaurantId.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
+    val backendHealth by viewModel.backendHealth.collectAsStateWithLifecycle()
+    val backendHealthError by viewModel.backendHealthError.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener {
@@ -454,6 +456,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                             unreadNotifications = unreadCount,
                             profile = profile,
                             onSelectLocation = { viewModel.setLocation(it) },
+                            onSelectCityLocation = { label, coords -> viewModel.setManualLocation(label, coords) },
                             onGpsLocationFound = { viewModel.updateDeviceCoordinates(it) },
                             onToggleTouristMode = { viewModel.setTouristMode(it) },
                             onSearchClick = { navController.navigate(PitaquiRoutes.DISCOVER) },
@@ -791,6 +794,9 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                                 auditLogs = auditLogs,
                                 cloudUsers = cloudUsers,
                                 payoutRequests = allPayoutsForAdmin,
+                                backendHealth = backendHealth,
+                                backendHealthError = backendHealthError,
+                                onRefreshBackendHealth = { viewModel.refreshBackendHealth() },
                                 onChangeRole = { viewModel.setAdminRole(it) },
                                 onUpdateUserRole = { uid, role -> viewModel.updateUserRole(uid, role) },
                                 onApproveRestaurant = { viewModel.approveRestaurant(it) },

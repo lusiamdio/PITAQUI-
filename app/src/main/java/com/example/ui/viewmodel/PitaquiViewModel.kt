@@ -41,6 +41,8 @@ import com.example.data.model.estimateEtaMinutes
 import com.example.data.model.isStorefrontComplianceReady
 import com.example.data.repository.AiRepository
 import com.example.data.repository.AppRole
+import com.example.data.repository.BackendApiClient
+import com.example.data.repository.BackendHealth
 import com.example.data.repository.CloudCatalogRepository
 import com.example.data.repository.CloudOrdersRepository
 import com.example.data.repository.CloudReservation
@@ -51,6 +53,8 @@ import com.example.data.repository.PitaquiRepository
 import com.example.location.DeviceCoordinates
 import com.example.location.calculateDistanceKm
 import com.example.location.fetchCurrentCoordinates
+import com.example.location.forwardGeocodeCity
+import com.example.location.reverseGeocodeLocation
 import com.example.util.AppLanguage
 import com.example.util.CurrencyCode
 import com.example.util.DocumentExtractor
@@ -85,7 +89,17 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     private val cloudSync by lazy { CloudSyncRepository(application) }
     private val cloudCatalog by lazy { CloudCatalogRepository(application) }
     private val cloudOrders by lazy { CloudOrdersRepository(application) }
+    private val backendApi by lazy { BackendApiClient() }
     private val aiRepository: AiRepository = GeminiAiRepository()
+
+    private val _backendHealth = MutableStateFlow<BackendHealth?>(null)
+    val backendHealth: StateFlow<BackendHealth?> = _backendHealth.asStateFlow()
+
+    private val _backendHealthError = MutableStateFlow<String?>(null)
+    val backendHealthError: StateFlow<String?> = _backendHealthError.asStateFlow()
+
+    val isBackendConfigured: Boolean
+        get() = backendApi.isBackendConfigured
 
     private val _currentRole = MutableStateFlow(AppRole.CONSUMER)
     val currentRole: StateFlow<AppRole> = _currentRole.asStateFlow()
@@ -267,11 +281,31 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     val notifications: StateFlow<List<NotificationEntity>> = repository.notifications
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val corporateRequests: StateFlow<List<CorporateRequestEntity>> = repository.corporateRequests
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val corporateRequests: StateFlow<List<CorporateRequestEntity>> = combine(
+        repository.corporateRequests,
+        combine(_currentRole, _isCloudSignedIn) { r, s -> r to s }.flatMapLatest { (role, signedIn) ->
+            val uid = if (signedIn) {
+                try { Firebase.auth.currentUser?.uid.orEmpty() } catch (_: Exception) { "" }
+            } else ""
+            when {
+                signedIn && role == AppRole.ADMIN -> cloudSync.observeCorporateRequests(isAdmin = true, uid = uid)
+                signedIn && uid.isNotBlank() -> cloudSync.observeCorporateRequests(isAdmin = false, uid = uid)
+                else -> flowOf(emptyList())
+            }
+        }
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val auditLogs: StateFlow<List<AuditLogEntity>> = repository.auditLogs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val auditLogs: StateFlow<List<AuditLogEntity>> = combine(
+        repository.auditLogs,
+        combine(_currentRole, _isCloudSignedIn) { r, s -> r to s }.flatMapLatest { (role, signedIn) ->
+            if (signedIn && role == AppRole.ADMIN) cloudSync.observeAuditLogsForAdmin()
+            else flowOf(emptyList())
+        }
+    ) { localList, cloudList ->
+        (cloudList + localList).distinctBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val subscriptionConfigs: StateFlow<List<SubscriptionConfigEntity>> = repository.subscriptionConfigs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -341,6 +375,26 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         refreshCloudSession()
+        refreshBackendHealth()
+    }
+
+    fun refreshBackendHealth() {
+        if (!backendApi.isBackendConfigured) {
+            _backendHealth.value = null
+            _backendHealthError.value = "Backend URL not configured (PITAQUI_API_BASE_URL)."
+            return
+        }
+        viewModelScope.launch {
+            backendApi.fetchHealth()
+                .onSuccess { health ->
+                    _backendHealth.value = health
+                    _backendHealthError.value = null
+                }
+                .onFailure { err ->
+                    _backendHealth.value = null
+                    _backendHealthError.value = err.message ?: "Backend unreachable."
+                }
+        }
     }
 
     private var lastSyncedUid: String? = null
@@ -410,9 +464,18 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun updateDeviceCoordinates(coords: DeviceCoordinates) {
         _deviceCoordinates.value = coords
         viewModelScope.launch {
-            repository.setLocation("GPS activo (${coords.latitude.toString().take(6)}, ${coords.longitude.toString().take(6)})")
+            val resolved = reverseGeocodeLocation(getApplication(), coords)
+            val fallbackLabel = "GPS (${String.format(java.util.Locale.US, "%.4f", coords.latitude)}, ${String.format(java.util.Locale.US, "%.4f", coords.longitude)})"
+            val label = resolved ?: fallbackLabel
+            repository.setLocation(label)
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Location detected: $label",
+                pt = "Localização detectada: $label",
+                fr = "Position détectée : $label"
+            )
         }
-        _snackbarMessage.value = "Distâncias recalculadas pela sua localização GPS."
     }
 
     fun setSelectedDishPhoto(uri: Uri?) {
@@ -593,8 +656,38 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setLocation(location: String) {
-        _deviceCoordinates.value = null
-        viewModelScope.launch { repository.setLocation(location) }
+        setManualLocation(location, null)
+    }
+
+    fun setManualLocation(location: String, presetCoords: DeviceCoordinates? = null) {
+        val clean = location.trim()
+        if (clean.isEmpty()) return
+        if (presetCoords != null) {
+            _deviceCoordinates.value = presetCoords
+        }
+        viewModelScope.launch {
+            if (presetCoords != null) {
+                repository.setLocation(clean)
+            } else {
+                // Save immediately so UI updates cleanly, then refine with forward-geocoded coordinates
+                repository.setLocation(clean)
+                val geocoded = forwardGeocodeCity(getApplication(), clean)
+                if (geocoded != null) {
+                    val (resolvedLabel, coords) = geocoded
+                    _deviceCoordinates.value = coords
+                    repository.setLocation(resolvedLabel)
+                } else {
+                    _deviceCoordinates.value = null
+                }
+            }
+            val lang = activeLanguage()
+            _snackbarMessage.value = trLang(
+                lang,
+                en = "Location set to $clean.",
+                pt = "Localização definida para $clean.",
+                fr = "Position définie sur $clean."
+            )
+        }
     }
 
     fun setNotificationPrefs(res: Boolean, daily: Boolean, promos: Boolean) {
@@ -883,12 +976,14 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val lang = activeLanguage()
+        val activeCurrency = com.example.util.CurrencyCode.fromRaw(userProfile.value.currency)
         if (amountKz <= 0 || amountKz > availableBalanceKz) {
+            val formattedAvail = com.example.util.formatCurrencyAmount(availableBalanceKz, activeCurrency)
             val msg = trLang(
                 lang,
-                en = "Enter an amount within your available balance (${availableBalanceKz} Kz).",
-                pt = "Indique um valor dentro do seu saldo disponível (${availableBalanceKz} Kz).",
-                fr = "Saisissez un montant dans votre solde disponible (${availableBalanceKz} Kz)."
+                en = "Enter an amount within your available balance ($formattedAvail).",
+                pt = "Indique um valor dentro do seu saldo disponível ($formattedAvail).",
+                fr = "Saisissez un montant dans votre solde disponible ($formattedAvail)."
             )
             _snackbarMessage.value = msg
             onComplete(Result.failure(IllegalArgumentException(msg)))
@@ -897,15 +992,35 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         if (accountHint.trim().length < 6) {
             val msg = trLang(
                 lang,
-                en = "Provide a valid IBAN or Multicaixa Express number.",
-                pt = "Indique um IBAN ou número Multicaixa Express válido.",
-                fr = "Indiquez un IBAN ou numéro Multicaixa Express valide."
+                en = "Provide a valid SA EFT account, NIB, IBAN, M-Pesa, or e-Mola number.",
+                pt = "Indique uma conta EFT, NIB, IBAN, M-Pesa ou e-Mola válida.",
+                fr = "Indiquez un compte EFT, NIB, IBAN, M-Pesa ou e-Mola valide."
             )
             _snackbarMessage.value = msg
             onComplete(Result.failure(IllegalArgumentException(msg)))
             return
         }
         viewModelScope.launch {
+            // Authoritative server-side balance & overdraft check when backend is configured
+            if (backendApi.isBackendConfigured) {
+                val idemKey = "po_${restaurant.id}_${amountKz}_${System.currentTimeMillis() / 10000}"
+                val serverCheck = backendApi.requestServerVerifiedPayout(
+                    restaurantId = restaurant.id,
+                    restaurantName = restaurant.name,
+                    amountKz = amountKz,
+                    method = method,
+                    accountHint = accountHint,
+                    notes = notes,
+                    idempotencyKey = idemKey
+                )
+                if (serverCheck.isFailure) {
+                    val err = serverCheck.exceptionOrNull()
+                        ?: IllegalStateException("Server rejected payout request.")
+                    _snackbarMessage.value = err.message ?: "Could not verify payout balance on server."
+                    onComplete(Result.failure(err))
+                    return@launch
+                }
+            }
             val res = cloudCatalog.createPayoutRequest(restaurant, amountKz, method, accountHint, notes)
             res.onSuccess {
                 _snackbarMessage.value = trLang(
@@ -1030,7 +1145,9 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             if (restaurant.minOrderKz > 0 && totals.subtotalKz < restaurant.minOrderKz) {
-                val err = Result.failure<FoodOrder>(IllegalStateException("Minimum order for ${restaurant.name} is ${restaurant.minOrderKz} Kz."))
+                val cur = com.example.util.CurrencyCode.fromRaw(userProfile.value.currency)
+                val formattedMin = com.example.util.formatCurrencyAmount(restaurant.minOrderKz, cur)
+                val err = Result.failure<FoodOrder>(IllegalStateException("Minimum order for ${restaurant.name} is $formattedMin."))
                 _snackbarMessage.value = err.exceptionOrNull()?.message
                 onResult(err)
                 return@launch
@@ -1044,6 +1161,63 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                 distanceKm = if (fulfillmentType == FulfillmentType.DELIVERY) distKm else null,
                 basePrepMinutes = restaurant.etaMinutes.coerceAtLeast(10)
             )
+            var resolvedPaymentRef = paymentReference.trim()
+            if (backendApi.isBackendConfigured && paymentMethod in setOf(
+                    PaymentMethod.CARD,
+                    PaymentMethod.PAYFAST,
+                    PaymentMethod.OZOW,
+                    PaymentMethod.MPESA,
+                    PaymentMethod.EMOLA
+                )
+            ) {
+                val tempOrderId = "ord_${restaurant.id}_${System.currentTimeMillis()}"
+                val activeCur = com.example.util.CurrencyCode.fromRaw(userProfile.value.currency)
+                val gatewayResult: Result<String> = when (paymentMethod) {
+                    PaymentMethod.CARD -> backendApi.createStripePaymentIntent(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz,
+                        currency = activeCur.name.lowercase()
+                    ).map { it.paymentIntentId }
+                    PaymentMethod.PAYFAST -> backendApi.initiatePayFast(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz,
+                        itemName = "PITAQUI — ${restaurant.name}"
+                    ).map { it.paymentReference }
+                    PaymentMethod.OZOW -> backendApi.initiateOzow(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz
+                    ).map { it.paymentReference }
+                    PaymentMethod.MPESA -> backendApi.initiateMpesa(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz,
+                        customerPhone = customerPhone
+                    ).map { it.paymentReference }
+                    PaymentMethod.EMOLA -> backendApi.initiateEmola(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz,
+                        customerPhone = customerPhone
+                    ).map { it.paymentReference }
+                    else -> Result.success(resolvedPaymentRef)
+                }
+                if (gatewayResult.isFailure) {
+                    val err = gatewayResult.exceptionOrNull()
+                        ?: IllegalStateException("Payment gateway failed.")
+                    _snackbarMessage.value = err.message ?: "Live payment initiation failed."
+                    onResult(Result.failure(err))
+                    return@launch
+                }
+                resolvedPaymentRef = gatewayResult.getOrDefault(resolvedPaymentRef)
+            }
             val result = cloudOrders.createOrder(
                 restaurantId = restaurant.id,
                 restaurantOwnerUid = restaurant.ownerUid,
@@ -1061,7 +1235,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                 subtotalKz = totals.subtotalKz,
                 deliveryFeeKz = totals.deliveryFeeKz,
                 paymentMethod = paymentMethod,
-                paymentReference = paymentReference,
+                paymentReference = resolvedPaymentRef,
                 etaMinutes = eta,
                 notes = notes
             )
@@ -1255,8 +1429,11 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _aiLoading.value = true
             try {
+                val market = com.example.util.MarketRegion.fromCurrency(
+                    com.example.util.CurrencyCode.fromRaw(userProfile.value.currency)
+                )
                 val coords = fetchCurrentCoordinates(getApplication())
-                    ?: DeviceCoordinates(latitude = -8.8383, longitude = 13.2344) // Luanda fallback
+                    ?: DeviceCoordinates(latitude = market.defaultLat, longitude = market.defaultLng)
                 val response = aiRepository.askWithGoogleMaps(
                     query = trimmed,
                     latitude = coords.latitude,
@@ -1541,7 +1718,7 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                 .onSuccess {
                     cloudSync.logAdminAction(
                         _activeAdminRole.value.label,
-                        "Payout ${newStatus.name} (${payout.amountKz} Kz)",
+                        "Payout ${newStatus.name} (${com.example.util.formatCurrencyAmount(payout.amountKz, com.example.util.CurrencyCode.fromRaw(userProfile.value.currency))})",
                         payout.restaurantName
                     )
                     _snackbarMessage.value = trLang(
@@ -1579,9 +1756,15 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun toggleFlagReview(review: ReviewEntity) {
         if (!canAccessAdminDashboard()) return
         viewModelScope.launch {
+            val nextFlagged = !review.flagged
             repository.toggleFlagReview(review, _activeAdminRole.value.label)
+            if (_isCloudSignedIn.value) {
+                cloudCatalog.updateReviewFlag(review.id, nextFlagged).onFailure { err ->
+                    Log.w(TAG, "Cloud review flag update failed: ${err.message}")
+                }
+            }
             cloudSync.logAdminAction(_activeAdminRole.value.label, "Moderar avaliação", review.authorName)
-            _snackbarMessage.value = if (!review.flagged) "Avaliação ocultada." else "Avaliação restaurada."
+            _snackbarMessage.value = if (nextFlagged) "Review hidden in real time." else "Review restored in real time."
         }
     }
 

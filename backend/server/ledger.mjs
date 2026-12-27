@@ -30,7 +30,7 @@ export class FinanceLedger {
       restaurantId: Number(order.restaurantId),
       restaurantOwnerUid: String(order.restaurantOwnerUid),
       totalKz: Math.round(Number(order.totalKz)),
-      currency: String(order.currency || "AOA").toUpperCase(),
+      currency: String(order.currency || "ZAR").toUpperCase(),
       paymentMethod: String(order.paymentMethod || "CARD"),
       paymentStatus: String(order.paymentStatus || "PENDING"),
       orderStatus: String(order.orderStatus || "PLACED"),
@@ -102,20 +102,20 @@ export class FinanceLedger {
       err.statusCode = 400;
       throw err;
     }
-    if (!["BANK_TRANSFER", "MULTICAIXA_EXPRESS"].includes(method)) {
+    if (!["EFT_SA", "MPESA", "EMOLA", "NIB_MZ", "BANK_TRANSFER", "MULTICAIXA_EXPRESS"].includes(method)) {
       const err = new Error("Invalid payout method");
       err.statusCode = 400;
       throw err;
     }
     if (typeof accountHint !== "string" || accountHint.trim().length < 6) {
-      const err = new Error("Valid IBAN or Multicaixa Express hint is required");
+      const err = new Error("Valid SA EFT account, NIB, IBAN, M-Pesa, or e-Mola hint is required");
       err.statusCode = 400;
       throw err;
     }
 
     const balance = this.computeAvailablePayoutKz(restaurantId, restaurantOwnerUid);
     if (cleanAmount > balance.availableKz) {
-      const err = new Error(`Insufficient verified balance. Available: ${balance.availableKz} Kz`);
+      const err = new Error(`Insufficient verified balance. Available: ${balance.availableKz}`);
       err.statusCode = 409;
       err.availableKz = balance.availableKz;
       throw err;

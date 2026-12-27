@@ -74,13 +74,38 @@ class PitaquiProductionTest {
 
     @Test
     fun `formatCurrencyAmount formats all supported global currencies`() {
+        assertEquals("R450", formatCurrencyAmount(450, CurrencyCode.ZAR))
+        assertEquals("1 200 MT", formatCurrencyAmount(1200, CurrencyCode.MZN))
         assertEquals("4 500 Kz", formatCurrencyAmount(4500, CurrencyCode.AOA))
         assertEquals("\$1 250", formatCurrencyAmount(1250, CurrencyCode.USD))
         assertEquals("980 €", formatCurrencyAmount(980, CurrencyCode.EUR))
         assertEquals("R\$2 000", formatCurrencyAmount(2000, CurrencyCode.BRL))
         assertEquals("£750", formatCurrencyAmount(750, CurrencyCode.GBP))
-        assertEquals(CurrencyCode.AOA, CurrencyCode.fromRaw("UNKNOWN"))
+        assertEquals(CurrencyCode.ZAR, CurrencyCode.fromRaw("UNKNOWN"))
+        assertEquals(CurrencyCode.AOA, CurrencyCode.fromRaw("AOA"))
         assertEquals(CurrencyCode.USD, CurrencyCode.fromRaw("usd"))
+    }
+
+    @Test
+    fun `city catalogs include all major Mozambique, Angola, South Africa, and global cities with valid coordinates`() {
+        val mz = com.example.util.MarketRegion.mozambiqueCities.map { it.label }
+        val ao = com.example.util.MarketRegion.angolaCities.map { it.label }
+        val gl = com.example.util.MarketRegion.globalCities.map { it.label }
+
+        listOf("Maputo", "Matola", "Xai-Xai", "Inhambane", "Vilankulo", "Beira", "Chimoio", "Tete", "Quelimane", "Nampula", "Nacala", "Pemba", "Lichinga").forEach { city ->
+            assertTrue("Missing Mozambique city: $city", mz.any { it.contains(city, ignoreCase = true) })
+        }
+        listOf("Luanda", "Benguela", "Lobito", "Huambo", "Lubango", "Cabinda", "Soyo", "Malanje", "Namibe", "Uíge", "Kuito", "Menongue", "Saurimo", "Dundo", "Ndalatando", "Sumbe", "Luena", "Ondjiva").forEach { city ->
+            assertTrue("Missing Angola city: $city", ao.any { it.contains(city, ignoreCase = true) })
+        }
+        assertTrue("Expected global hubs", gl.isNotEmpty())
+        com.example.util.MarketRegion.allCities.forEach { c ->
+            assertTrue("Invalid lat for ${c.label}", c.latitude in -90.0..90.0)
+            assertTrue("Invalid lng for ${c.label}", c.longitude in -180.0..180.0)
+        }
+        assertEquals(com.example.util.MarketRegion.ANGOLA, com.example.util.MarketRegion.fromCurrency(CurrencyCode.AOA))
+        assertEquals(com.example.util.MarketRegion.MOZAMBIQUE, com.example.util.MarketRegion.fromCurrency(CurrencyCode.MZN))
+        assertEquals(com.example.util.MarketRegion.SOUTH_AFRICA, com.example.util.MarketRegion.fromCurrency(CurrencyCode.ZAR))
     }
 
     @Test
@@ -111,7 +136,8 @@ class PitaquiProductionTest {
         assertTrue(estimateEtaMinutes(4.2, 20) in 25..40)
         assertEquals(StorefrontTheme.LUXURY_DARK, StorefrontTheme.fromRaw("luxury_dark"))
         assertEquals(StorefrontTheme.CLASSIC, StorefrontTheme.fromRaw("INVALID_THEME"))
-        assertEquals(listOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CASH), PaymentMethod.parseCsv("MULTICAIXA_EXPRESS, CASH"))
+        assertEquals(listOf(PaymentMethod.MPESA, PaymentMethod.CASH), PaymentMethod.parseCsv("MULTICAIXA_EXPRESS, CASH"))
+        assertEquals(listOf(PaymentMethod.PAYFAST, PaymentMethod.EMOLA), PaymentMethod.parseCsv("PAYFAST, EMOLA"))
 
         val order = FoodOrder(
             id = "o1",
@@ -121,20 +147,20 @@ class PitaquiProductionTest {
             restaurantOwnerUid = "owner1",
             restaurantName = "Bistro",
             customerName = "Guest",
-            customerPhone = "+244900000000",
+            customerPhone = "+258840000000",
             fulfillmentType = FulfillmentType.DELIVERY,
-            restaurantLat = -8.80,
-            restaurantLng = 13.20,
-            deliveryLat = -8.90,
-            deliveryLng = 13.20,
-            courierLat = -8.85,
-            courierLng = 13.20,
-            itemsSummary = "2x Grilled Salmon",
+            restaurantLat = -25.90,
+            restaurantLng = 32.57,
+            deliveryLat = -26.00,
+            deliveryLng = 32.57,
+            courierLat = -25.95,
+            courierLng = 32.57,
+            itemsSummary = "2x Grilled Prawns",
             itemCount = 2,
-            subtotalKz = 10000,
-            deliveryFeeKz = 1200,
-            totalKz = 11200,
-            paymentMethod = PaymentMethod.MULTICAIXA_EXPRESS,
+            subtotalKz = 1000,
+            deliveryFeeKz = 120,
+            totalKz = 1120,
+            paymentMethod = PaymentMethod.MPESA,
             paymentStatus = PaymentStatus.PAID,
             orderStatus = OrderStatus.OUT_FOR_DELIVERY
         )

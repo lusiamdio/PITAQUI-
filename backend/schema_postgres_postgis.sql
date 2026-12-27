@@ -1,8 +1,8 @@
 -- =============================================================================
 -- PITAQUI — Production PostgreSQL 16+ / PostGIS 3.4+ Backend Schema
--- Market: Global FoodTech Platform (Launched in Luanda, Angola)
+-- Market: South Africa (ZA / ZAR) & Mozambique (MZ / MZN) FoodTech Platform
 -- Languages: English (en), Portuguese (pt), French (fr)
--- Currency: Integer minor/whole Angolan Kwanzas (AOA / Kz) — zero float drift
+-- Currency: Integer minor/whole units (ZAR / R or MZN / MT) — zero float drift
 -- Security: Least-privilege roles, Row-Level Security (RLS), strict CHECK &
 --           state-machine triggers, immutable audit logs, webhook idempotency.
 -- Note:     Always use parameterized queries ($1, $2, ...) in API repositories.
@@ -30,7 +30,7 @@ CREATE TYPE user_role AS ENUM (
     'ADMIN'
 );
 
-CREATE TYPE currency_code AS ENUM ('AOA', 'USD', 'EUR', 'BRL', 'GBP');
+CREATE TYPE currency_code AS ENUM ('ZAR', 'MZN', 'USD', 'EUR', 'GBP', 'BRL', 'AOA');
 CREATE TYPE app_language  AS ENUM ('en', 'pt', 'fr');
 
 CREATE TYPE storefront_theme AS ENUM (
@@ -74,6 +74,12 @@ CREATE TYPE order_status AS ENUM (
 );
 
 CREATE TYPE payment_method AS ENUM (
+    'PAYFAST',
+    'OZOW',
+    'SNAPSCAN',
+    'MPESA',
+    'EMOLA',
+    'PONTO24',
     'MULTICAIXA_EXPRESS',
     'BANK_REFERENCE',
     'CARD',
@@ -162,9 +168,9 @@ CREATE TABLE users (
     full_name               TEXT NOT NULL CHECK (char_length(btrim(full_name)) BETWEEN 1 AND 100),
     email                   CITEXT UNIQUE CHECK (email IS NULL OR email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
     phone_e164              TEXT CHECK (phone_e164 IS NULL OR phone_e164 ~ '^\+[1-9][0-9]{6,14}$'),
-    preferred_location      TEXT NOT NULL DEFAULT 'Ingombota — Luanda' CHECK (char_length(preferred_location) <= 100),
+    preferred_location      TEXT NOT NULL DEFAULT 'Sandton — Johannesburg' CHECK (char_length(preferred_location) <= 100),
     culinary_preferences    TEXT[] NOT NULL DEFAULT '{}',
-    preferred_currency      currency_code NOT NULL DEFAULT 'AOA',
+    preferred_currency      currency_code NOT NULL DEFAULT 'ZAR',
     preferred_language      app_language NOT NULL DEFAULT 'en',
     role                    user_role NOT NULL DEFAULT 'CONSUMER',
     notify_reservations     BOOLEAN NOT NULL DEFAULT TRUE,
@@ -225,8 +231,8 @@ CREATE TABLE restaurants (
     name                    TEXT NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
     slug                    CITEXT UNIQUE,
     nif                     TEXT CHECK (nif IS NULL OR char_length(nif) <= 40),
-    province                TEXT NOT NULL DEFAULT 'Luanda' CHECK (char_length(province) <= 80),
-    municipality            TEXT NOT NULL DEFAULT 'Luanda' CHECK (char_length(municipality) <= 80),
+    province                TEXT NOT NULL DEFAULT 'Gauteng' CHECK (char_length(province) <= 80),
+    municipality            TEXT NOT NULL DEFAULT 'Johannesburg' CHECK (char_length(municipality) <= 80),
     neighborhood            TEXT NOT NULL CHECK (char_length(neighborhood) <= 80),
     address                 TEXT NOT NULL CHECK (char_length(address) <= 200),
     location                GEOGRAPHY(POINT, 4326) NOT NULL,
@@ -249,7 +255,7 @@ CREATE TABLE restaurants (
     delivery_fee_kz         INTEGER NOT NULL DEFAULT 0 CHECK (delivery_fee_kz BETWEEN 0 AND 500000),
     min_order_kz            INTEGER NOT NULL DEFAULT 0 CHECK (min_order_kz BETWEEN 0 AND 5000000),
     eta_minutes             SMALLINT NOT NULL DEFAULT 30 CHECK (eta_minutes BETWEEN 5 AND 240),
-    accepted_payment_methods payment_method[] NOT NULL DEFAULT ARRAY['MULTICAIXA_EXPRESS','BANK_REFERENCE','CARD','CASH']::payment_method[],
+    accepted_payment_methods payment_method[] NOT NULL DEFAULT ARRAY['PAYFAST','OZOW','MPESA','EMOLA','BANK_REFERENCE','CARD','CASH']::payment_method[],
     payment_account_hint    TEXT NOT NULL DEFAULT '' CHECK (char_length(payment_account_hint) <= 160),
     -- Subscription, moderation & computed KPIs
     subscription_plan       subscription_plan_code NOT NULL DEFAULT 'PROFESSIONAL' REFERENCES subscription_plans(code),
