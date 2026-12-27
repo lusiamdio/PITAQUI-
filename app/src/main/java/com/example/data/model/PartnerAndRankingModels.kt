@@ -47,26 +47,26 @@ enum class PartnerDocType(
         labelEn = "Business Registration (CIPC / Alvará)",
         labelPt = "Registo Comercial (Alvará / CIPC)",
         labelFr = "Licence commerciale (CIPC / Alvará)",
-        hintEn = "Valid SA CIPC registration or MZ Alvará Comercial (PDF/photo)",
-        hintPt = "Registo CIPC (África do Sul) ou Alvará Comercial (Moçambique)",
-        hintFr = "Enregistrement CIPC (ZA) ou Alvará Comercial (MZ)"
+        hintEn = "Valid SA CIPC, MZ Alvará Comercial, or AO Alvará (PDF/photo)",
+        hintPt = "Registo CIPC (ZA) ou Alvará Comercial (MZ / AO)",
+        hintFr = "Enregistrement CIPC (ZA) ou Alvará Comercial (MZ / AO)"
     ),
     TAX_CERTIFICATE(
         required = true,
-        labelEn = "Tax Certificate (SARS Tax / NUIT)",
-        labelPt = "Certidão Fiscal (NUIT / SARS)",
-        labelFr = "Certificat fiscal (SARS / NUIT)",
-        hintEn = "South Africa SARS tax clearance/VAT or Mozambique NUIT",
-        hintPt = "NUIT (Autoridade Tributária MZ) ou certificado SARS (ZA)",
-        hintFr = "Certificat fiscal SARS (ZA) ou NUIT (MZ)"
+        labelEn = "Tax Certificate (SARS / NUIT / NIF)",
+        labelPt = "Certidão Fiscal (SARS / NUIT / NIF)",
+        labelFr = "Certificat fiscal (SARS / NUIT / NIF)",
+        hintEn = "SA SARS tax clearance, MZ NUIT (AT), or AO NIF (AGT)",
+        hintPt = "SARS (ZA), NUIT (AT MZ) ou NIF (AGT AO)",
+        hintFr = "Certificat fiscal SARS (ZA), NUIT (MZ) ou NIF (AO)"
     ),
     HYGIENE_LICENSE(
         required = true,
         labelEn = "Food Hygiene / COA Certificate",
         labelPt = "Certificado Sanitário / COA",
         labelFr = "Certificat d'hygiène (COA / Sanitaire)",
-        hintEn = "SA Certificate of Acceptability (COA) or MZ health inspection",
-        hintPt = "Licença sanitária MZ ou Certificado de Aceitabilidade (COA ZA)",
+        hintEn = "SA Certificate of Acceptability (COA) or MZ/AO health inspection",
+        hintPt = "Licença sanitária (MZ/AO) ou Certificado COA (ZA)",
         hintFr = "Certificat d'acceptabilité (COA) ou inspection sanitaire"
     ),
     OWNER_ID(
@@ -74,18 +74,18 @@ enum class PartnerDocType(
         labelEn = "Owner ID / BI / Passport",
         labelPt = "BI / Smart ID / Passaporte",
         labelFr = "Pièce d'identité / BI / Passeport",
-        hintEn = "SA Smart ID, MZ Bilhete de Identidade (BI), or passport",
-        hintPt = "Smart ID (ZA), BI (MZ) ou passaporte do representante",
-        hintFr = "Carte d'identité officielle (ZA/MZ) ou passeport"
+        hintEn = "SA Smart ID, MZ/AO Bilhete de Identidade (BI), or passport",
+        hintPt = "Smart ID (ZA), BI (MZ/AO) ou passaporte do representante",
+        hintFr = "Carte d'identité officielle (ZA/MZ/AO) ou passeport"
     ),
     BANK_PROOF(
         required = true,
-        labelEn = "Bank / Mobile Wallet Proof (EFT / NIB)",
-        labelPt = "Comprovativo Bancário / NIB / M-Pesa",
-        labelFr = "Relevé bancaire (EFT / NIB / M-Pesa)",
-        hintEn = "SA EFT confirmation letter, MZ NIB statement, or M-Pesa/e-Mola proof",
-        hintPt = "Extracto NIB (MZ), carta EFT (ZA) ou comprovativo M-Pesa/e-Mola",
-        hintFr = "Attestation EFT (ZA), NIB (MZ) ou justificatif M-Pesa"
+        labelEn = "Bank / Wallet Proof (EFT / NIB / IBAN)",
+        labelPt = "Comprovativo Bancário (EFT / NIB / IBAN)",
+        labelFr = "Relevé bancaire (EFT / NIB / IBAN)",
+        hintEn = "SA EFT letter, MZ NIB / M-Pesa, or AO IBAN AO06 / Multicaixa",
+        hintPt = "Carta EFT (ZA), NIB / M-Pesa (MZ) ou IBAN AO06 (AO)",
+        hintFr = "Attestation EFT (ZA), NIB (MZ) ou IBAN AO06 (AO)"
     );
 
     companion object {
@@ -186,15 +186,13 @@ enum class PayoutMethod(val labelEn: String, val labelPt: String, val labelFr: S
     MPESA("M-Pesa Mobile Wallet (+258)", "Carteira M-Pesa (+258)", "Portefeuille M-Pesa (+258)"),
     EMOLA("e-Mola Mobile Wallet (+258)", "Carteira e-Mola (+258)", "Portefeuille e-Mola (+258)"),
     NIB_MZ("MZ Bank Transfer (NIB / BIM / BCI)", "Transferência NIB (BIM / BCI)", "Virement NIB MZ"),
-    BANK_TRANSFER("Bank Transfer (IBAN / SWIFT)", "Transferência Bancária (IBAN / SWIFT)", "Virement bancaire (IBAN)");
+    MULTICAIXA_EXPRESS("Multicaixa Express (+244)", "Multicaixa Express (+244)", "Multicaixa Express (+244)"),
+    BANK_TRANSFER("Bank Transfer (IBAN AO06 / SWIFT)", "Transferência Bancária (IBAN AO06 / SWIFT)", "Virement bancaire (IBAN)");
 
     companion object {
         fun fromRaw(raw: String?): PayoutMethod {
             val clean = raw?.trim()?.uppercase().orEmpty()
-            return when (clean) {
-                "MULTICAIXA_EXPRESS" -> MPESA
-                else -> entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: EFT_SA
-            }
+            return entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: EFT_SA
         }
     }
 }

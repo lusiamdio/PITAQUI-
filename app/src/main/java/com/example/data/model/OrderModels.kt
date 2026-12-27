@@ -87,17 +87,15 @@ enum class PaymentMethod(val label: String, val shortLabel: String) {
     MPESA("M-Pesa Mozambique (+258)", "M-Pesa"),
     EMOLA("e-Mola Mozambique (+258)", "e-Mola"),
     PONTO24("Ponto24 / SIMOrede (MZ)", "Ponto24"),
-    BANK_REFERENCE("EFT / Bank Reference", "EFT / Ref"),
+    MULTICAIXA_EXPRESS("Multicaixa Express (Angola +244)", "Multicaixa"),
+    BANK_REFERENCE("EFT / IBAN / Bank Reference", "EFT / IBAN"),
     CARD("Card Payment (Visa / Mastercard)", "Card"),
     CASH("Cash on Delivery / Pickup", "Cash");
 
     companion object {
         fun fromRaw(raw: String?): PaymentMethod {
             val clean = raw?.trim()?.uppercase().orEmpty()
-            return when (clean) {
-                "MULTICAIXA_EXPRESS" -> MPESA
-                else -> entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: PAYFAST
-            }
+            return entries.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: PAYFAST
         }
 
         fun parseCsv(csv: String?): List<PaymentMethod> {
@@ -105,8 +103,7 @@ enum class PaymentMethod(val label: String, val shortLabel: String) {
             val parsed = csv.split(",")
                 .mapNotNull { raw ->
                     val token = raw.trim().uppercase()
-                    if (token == "MULTICAIXA_EXPRESS") MPESA
-                    else entries.firstOrNull { it.name.equals(token, ignoreCase = true) }
+                    entries.firstOrNull { it.name.equals(token, ignoreCase = true) }
                 }
                 .distinct()
             return parsed.ifEmpty { entries.toList() }

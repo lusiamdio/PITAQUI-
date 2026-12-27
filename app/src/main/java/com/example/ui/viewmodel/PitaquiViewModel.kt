@@ -307,8 +307,18 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         (cloudList + localList).distinctBy { it.id }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val subscriptionConfigs: StateFlow<List<SubscriptionConfigEntity>> = repository.subscriptionConfigs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val subscriptionConfigs: StateFlow<List<SubscriptionConfigEntity>> = combine(
+        repository.subscriptionConfigs,
+        cloudSync.observeSubscriptionConfigs()
+    ) { localList, cloudList ->
+        val merged = linkedMapOf<String, SubscriptionConfigEntity>()
+        localList.forEach { merged[it.planKey] = it }
+        cloudList.forEach { merged[it.planKey] = it }
+        merged.values.toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _pendingCheckoutUrls = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pendingCheckoutUrls: StateFlow<Map<String, String>> = _pendingCheckoutUrls.asStateFlow()
 
     val userProfile: StateFlow<UserProfile> = repository.userProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfile())
@@ -651,6 +661,14 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun updateProfile(name: String, email: String, phone: String, location: String, prefsText: String) {
         viewModelScope.launch {
             repository.updateProfile(name, email, phone, location, prefsText)
+            if (_isCloudSignedIn.value) {
+                cloudSync.updateCloudUserProfile(name, email, phone, location, prefsText)
+                    .onFailure { err ->
+                        Log.w(TAG, "Profile cloud sync failed: ${err.message}")
+                        _snackbarMessage.value = "Saved locally; cloud sync pending: ${err.message}"
+                        return@launch
+                    }
+            }
             _snackbarMessage.value = "Perfil actualizado."
         }
     }
@@ -748,10 +766,21 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteAccount(onComplete: () -> Unit) {
         viewModelScope.launch {
+            if (_isCloudSignedIn.value) {
+                val cloudResult = cloudSync.deleteCloudAccount()
+                if (cloudResult.isFailure) {
+                    _snackbarMessage.value = cloudResult.exceptionOrNull()?.message
+                        ?: "Could not delete cloud account. Please try again."
+                    return@launch
+                }
+            }
+            syncingUid = null
+            lastSyncedUid = null
             repository.deleteAccount()
             _isCloudSignedIn.value = false
+            _currentCloudUid.value = ""
             _currentRole.value = AppRole.CONSUMER
-            _snackbarMessage.value = "Dados locais eliminados."
+            _snackbarMessage.value = "Account and personal data deleted."
             onComplete()
         }
     }
@@ -1162,52 +1191,61 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                 basePrepMinutes = restaurant.etaMinutes.coerceAtLeast(10)
             )
             var resolvedPaymentRef = paymentReference.trim()
+            var pendingRedirectUrl = ""
             if (backendApi.isBackendConfigured && paymentMethod in setOf(
                     PaymentMethod.CARD,
                     PaymentMethod.PAYFAST,
                     PaymentMethod.OZOW,
                     PaymentMethod.MPESA,
-                    PaymentMethod.EMOLA
+                    PaymentMethod.EMOLA,
+                    PaymentMethod.MULTICAIXA_EXPRESS
                 )
             ) {
                 val tempOrderId = "ord_${restaurant.id}_${System.currentTimeMillis()}"
                 val activeCur = com.example.util.CurrencyCode.fromRaw(userProfile.value.currency)
-                val gatewayResult: Result<String> = when (paymentMethod) {
+                val gatewayResult: Result<Pair<String, String>> = when (paymentMethod) {
                     PaymentMethod.CARD -> backendApi.createStripePaymentIntent(
                         orderId = tempOrderId,
                         restaurantId = restaurant.id,
                         restaurantOwnerUid = restaurant.ownerUid,
                         amountKz = totals.totalKz,
                         currency = activeCur.name.lowercase()
-                    ).map { it.paymentIntentId }
+                    ).map { it.paymentIntentId to "" }
                     PaymentMethod.PAYFAST -> backendApi.initiatePayFast(
                         orderId = tempOrderId,
                         restaurantId = restaurant.id,
                         restaurantOwnerUid = restaurant.ownerUid,
                         amountKz = totals.totalKz,
                         itemName = "PITAQUI — ${restaurant.name}"
-                    ).map { it.paymentReference }
+                    ).map { it.paymentReference to it.redirectUrl }
                     PaymentMethod.OZOW -> backendApi.initiateOzow(
                         orderId = tempOrderId,
                         restaurantId = restaurant.id,
                         restaurantOwnerUid = restaurant.ownerUid,
                         amountKz = totals.totalKz
-                    ).map { it.paymentReference }
+                    ).map { it.paymentReference to it.redirectUrl }
                     PaymentMethod.MPESA -> backendApi.initiateMpesa(
                         orderId = tempOrderId,
                         restaurantId = restaurant.id,
                         restaurantOwnerUid = restaurant.ownerUid,
                         amountKz = totals.totalKz,
                         customerPhone = customerPhone
-                    ).map { it.paymentReference }
+                    ).map { it.paymentReference to it.redirectUrl }
                     PaymentMethod.EMOLA -> backendApi.initiateEmola(
                         orderId = tempOrderId,
                         restaurantId = restaurant.id,
                         restaurantOwnerUid = restaurant.ownerUid,
                         amountKz = totals.totalKz,
                         customerPhone = customerPhone
-                    ).map { it.paymentReference }
-                    else -> Result.success(resolvedPaymentRef)
+                    ).map { it.paymentReference to it.redirectUrl }
+                    PaymentMethod.MULTICAIXA_EXPRESS -> backendApi.initiateMulticaixaExpress(
+                        orderId = tempOrderId,
+                        restaurantId = restaurant.id,
+                        restaurantOwnerUid = restaurant.ownerUid,
+                        amountKz = totals.totalKz,
+                        customerPhone = customerPhone
+                    ).map { it.paymentReference to "" }
+                    else -> Result.success(resolvedPaymentRef to "")
                 }
                 if (gatewayResult.isFailure) {
                     val err = gatewayResult.exceptionOrNull()
@@ -1216,7 +1254,9 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
                     onResult(Result.failure(err))
                     return@launch
                 }
-                resolvedPaymentRef = gatewayResult.getOrDefault(resolvedPaymentRef)
+                val (ref, url) = gatewayResult.getOrDefault(resolvedPaymentRef to "")
+                resolvedPaymentRef = ref
+                pendingRedirectUrl = url
             }
             val result = cloudOrders.createOrder(
                 restaurantId = restaurant.id,
@@ -1241,7 +1281,14 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
             )
             result.onSuccess { order ->
                 clearCart()
-                _snackbarMessage.value = "Order ${order.orderCode} sent in real time!"
+                if (pendingRedirectUrl.startsWith("https://")) {
+                    _pendingCheckoutUrls.value = _pendingCheckoutUrls.value + (order.id to pendingRedirectUrl)
+                }
+                _snackbarMessage.value = if (pendingRedirectUrl.startsWith("https://")) {
+                    "Order ${order.orderCode} created — tap Complete Payment Now to finish checkout."
+                } else {
+                    "Order ${order.orderCode} sent in real time!"
+                }
             }.onFailure { err ->
                 _snackbarMessage.value = err.message ?: "Sign in with Google to place live orders."
             }
@@ -1529,20 +1576,39 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
     fun addMenuItem(item: MenuItemEntity) {
         if (!canAccessBusinessPortal()) return
         viewModelScope.launch {
+            var enrichedItem = item
+            val photoUri = _selectedDishPhotoUri.value
+            if (photoUri != null && backendApi.isBackendConfigured && _isCloudSignedIn.value) {
+                val app = getApplication<Application>()
+                val mime = app.contentResolver.getType(photoUri)?.lowercase() ?: "image/jpeg"
+                val safeName = "dish_${item.restaurantId}_${System.currentTimeMillis()}.${when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }}"
+                backendApi.uploadMediaPhoto(
+                    context = app,
+                    uri = photoUri,
+                    restaurantId = item.restaurantId,
+                    fileName = safeName,
+                    mimeType = mime
+                ).onSuccess { cloudUrl ->
+                    enrichedItem = enrichedItem.copy(imageKey = cloudUrl)
+                }.onFailure { err ->
+                    Log.w(TAG, "Dish photo upload failed: ${err.message}")
+                    _snackbarMessage.value = "Photo upload failed (${err.message}); publishing with default image."
+                }
+            }
             if (_isCloudSignedIn.value) {
-                cloudCatalog.createMenuItem(item)
+                cloudCatalog.createMenuItem(enrichedItem)
                     .onSuccess { numId ->
-                        repository.addMenuItem(item.copy(id = numId))
+                        repository.addMenuItem(enrichedItem.copy(id = numId))
                         _selectedDishPhotoUri.value = null
-                        _snackbarMessage.value = if (item.isDailyDish) "Prato do Dia publicado na nuvem!" else "Prato publicado no catálogo global!"
+                        _snackbarMessage.value = if (enrichedItem.isDailyDish) "Prato do Dia publicado na nuvem!" else "Prato publicado no catálogo global!"
                     }
                     .onFailure { err ->
                         _snackbarMessage.value = err.message ?: "Não foi possível publicar o prato na nuvem."
                     }
             } else {
-                repository.addMenuItem(item)
+                repository.addMenuItem(enrichedItem)
                 _selectedDishPhotoUri.value = null
-                _snackbarMessage.value = if (item.isDailyDish) "Prato do Dia guardado localmente!" else "Prato adicionado ao menu local!"
+                _snackbarMessage.value = if (enrichedItem.isDailyDish) "Prato do Dia guardado localmente!" else "Prato adicionado ao menu local!"
             }
         }
     }
@@ -1772,8 +1838,15 @@ class PitaquiViewModel(application: Application) : AndroidViewModel(application)
         if (!canAccessAdminDashboard()) return
         viewModelScope.launch {
             repository.updateSubscriptionConfig(config, _activeAdminRole.value.label)
+            if (_isCloudSignedIn.value) {
+                cloudSync.upsertSubscriptionConfig(config).onFailure { err ->
+                    Log.w(TAG, "Cloud subscription config sync failed: ${err.message}")
+                    _snackbarMessage.value = "Plan saved locally; cloud sync failed: ${err.message}"
+                    return@launch
+                }
+            }
             cloudSync.logAdminAction(_activeAdminRole.value.label, "Actualizar plano", config.displayName)
-            _snackbarMessage.value = "Plano ${config.displayName} actualizado."
+            _snackbarMessage.value = "Plano ${config.displayName} actualizado em tempo real."
         }
     }
 

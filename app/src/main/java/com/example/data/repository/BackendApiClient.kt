@@ -175,6 +175,55 @@ class BackendApiClient(
         }
     }
 
+    suspend fun uploadMediaPhoto(
+        context: Context,
+        uri: Uri,
+        restaurantId: Long,
+        fileName: String,
+        mimeType: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!isBackendConfigured) {
+                throw IllegalStateException("Backend URL not configured.")
+            }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val data = stream.readBytes()
+                if (data.size > 5 * 1024 * 1024) {
+                    throw IllegalArgumentException("Image exceeds the 5 MB limit.")
+                }
+                data
+            } ?: throw IllegalStateException("Unable to read selected image.")
+            if (bytes.isEmpty()) throw IllegalArgumentException("Selected image is empty.")
+            val safeMime = mimeType.lowercase().ifBlank { "image/jpeg" }
+            require(safeMime in setOf("image/jpeg", "image/png", "image/webp")) {
+                "Only JPEG, PNG, and WEBP images are supported."
+            }
+            val token = requireIdToken()
+            val payload = JSONObject()
+                .put("restaurantId", restaurantId.coerceAtLeast(1L))
+                .put("fileName", fileName.take(120))
+                .put("mimeType", safeMime)
+                .put("contentBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            val req = Request.Builder()
+                .url("${baseUrl()}/v1/media/upload")
+                .header("Authorization", "Bearer $token")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                if (!res.isSuccessful) {
+                    throw IllegalStateException(obj.optString("error").ifBlank { "Image upload failed (HTTP ${res.code})" })
+                }
+                val resolvedUrl = obj.optString("cloudUrl").let { u ->
+                    if (u.startsWith("/")) "${baseUrl()}$u" else u
+                }
+                if (resolvedUrl.isBlank()) throw IllegalStateException("Server did not return an image URL.")
+                resolvedUrl
+            }
+        }
+    }
+
     suspend fun createStripePaymentIntent(
         orderId: String,
         restaurantId: Long,

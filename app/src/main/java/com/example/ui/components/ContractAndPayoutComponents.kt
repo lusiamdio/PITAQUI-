@@ -639,8 +639,9 @@ fun PayoutRequestDialog(
                                 PayoutMethod.EFT_SA -> tr("SA Bank & Account Number (EFT)", "Banco SA & N.º de Conta (EFT)", "Banque SA & Compte (EFT)")
                                 PayoutMethod.MPESA -> tr("M-Pesa number (+258 84/85...)", "Número M-Pesa (+258 84/85...)", "Numéro M-Pesa (+258)")
                                 PayoutMethod.EMOLA -> tr("e-Mola number (+258 86/87...)", "Número e-Mola (+258 86/87...)", "Numéro e-Mola (+258)")
+                                PayoutMethod.MULTICAIXA_EXPRESS -> tr("Multicaixa Express (+244 9...)", "Multicaixa Express (+244 9...)", "Multicaixa Express (+244)")
                                 PayoutMethod.NIB_MZ -> tr("MZ NIB / BIM / BCI Account", "NIB / Conta BIM / BCI", "NIB / Compte BIM / BCI")
-                                PayoutMethod.BANK_TRANSFER -> tr("IBAN / SWIFT Account", "IBAN / Conta Bancária", "IBAN / Compte bancaire")
+                                PayoutMethod.BANK_TRANSFER -> tr("IBAN AO06 / SWIFT Account", "IBAN AO06 / SWIFT", "IBAN AO06 / SWIFT")
                             }
                         )
                     },

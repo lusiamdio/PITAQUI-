@@ -89,4 +89,67 @@ export class ComplianceDocumentStore {
     const bytes = fs.readFileSync(fullPath);
     return { record, bytes };
   }
+
+  /**
+   * Saves a public restaurant storefront or dish photo (JPEG, PNG, WEBP only; max 5 MB).
+   * Rejects PDFs, SVGs, HTML, and spoofed MIME types via magic-byte validation.
+   */
+  saveMedia({ ownerUid, restaurantId, fileName, mimeType, bytes }) {
+    const badRequest = (msg) => {
+      const err = new Error(msg);
+      err.statusCode = 400;
+      throw err;
+    };
+    if (!isValidId(ownerUid)) badRequest("Invalid owner UID");
+    const numericRestId = Number(restaurantId);
+    if (!Number.isInteger(numericRestId) || numericRestId <= 0) badRequest("Invalid restaurant ID");
+    const safeMime = String(mimeType || "").toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(safeMime)) {
+      badRequest("Only JPEG, PNG, and WEBP images are allowed");
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0) badRequest("Empty image payload");
+    if (bytes.length > MAX_MEDIA_BYTES) badRequest("Image exceeds the 5 MB limit");
+    if (!verifyFileMagicBytes(bytes, safeMime)) {
+      badRequest("Image content does not match declared file type");
+    }
+
+    const mediaId = `img_${crypto.randomBytes(12).toString("hex")}`;
+    const safeName = sanitizeFilename(fileName || "photo.jpg");
+    const ext = safeMime === "image/png" ? ".png" : safeMime === "image/webp" ? ".webp" : ".jpg";
+    const storedName = `${mediaId}${ext}`;
+    const fullPath = this._safeResolve(storedName);
+    const checksumSha256 = sha256Hex(bytes);
+
+    fs.writeFileSync(fullPath, bytes, { mode: 0o644 });
+
+    const record = {
+      mediaId,
+      ownerUid,
+      restaurantId: numericRestId,
+      fileName: safeName,
+      mimeType: safeMime,
+      sizeBytes: bytes.length,
+      checksumSha256,
+      storedName,
+      cloudUrl: this.publicBaseUrl ? `${this.publicBaseUrl}/v1/media/${mediaId}` : `/v1/media/${mediaId}`,
+      uploadedAtMs: Date.now(),
+    };
+    this.mediaMetadata = this.mediaMetadata || new Map();
+    this.mediaMetadata.set(mediaId, record);
+
+    const { storedName: _hidden, ...publicRecord } = record;
+    return publicRecord;
+  }
+
+  getMedia(mediaId) {
+    if (!isValidId(mediaId) || !this.mediaMetadata) return null;
+    const record = this.mediaMetadata.get(mediaId);
+    if (!record) return null;
+    const fullPath = this._safeResolve(record.storedName);
+    if (!fs.existsSync(fullPath)) return null;
+    return { record, bytes: fs.readFileSync(fullPath) };
+  }
 }
+
+export const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
+

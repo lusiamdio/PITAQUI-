@@ -8,10 +8,12 @@ import com.example.data.model.CorporateRequestEntity
 import com.example.data.model.ReservationEntity
 import com.example.data.model.ReservationStatus
 import com.example.data.model.ReviewEntity
+import com.example.data.model.SubscriptionConfigEntity
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
@@ -122,6 +124,26 @@ data class CloudAuditLog(
             timeLabel = timeFmt
         )
     }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudSubscriptionConfig(
+    @DocumentId val id: String = "",
+    val planKey: String = "",
+    val displayName: String = "",
+    val monthlyPriceKz: Long = 0L,
+    val freeTrialDays: Long = 0L,
+    val summary: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toEntity(): SubscriptionConfigEntity = SubscriptionConfigEntity(
+        planKey = planKey.ifBlank { id },
+        displayName = displayName,
+        monthlyPriceKz = monthlyPriceKz.toInt().coerceAtLeast(0),
+        freeTrialDays = freeTrialDays.toInt().coerceAtLeast(0),
+        summary = summary
+    )
 }
 
 enum class AppRole(val label: String) {
@@ -518,5 +540,108 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                     emit(emptyList())
                 }
         )
+    }
+
+    suspend fun updateCloudUserProfile(
+        fullName: String,
+        email: String,
+        phone: String,
+        preferredLocation: String,
+        culinaryPreferences: String
+    ): Result<Unit> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in."))
+        val uid = user.uid
+        val path = "users/$uid"
+        return try {
+            val cleanName = fullName.trim().ifBlank { user.displayName?.trim().orEmpty() }.ifBlank { "PITAQUI Guest" }.take(100)
+            val updates = mapOf<String, Any>(
+                "fullName" to cleanName,
+                "email" to email.trim().take(160),
+                "phone" to phone.trim().take(32),
+                "preferredLocation" to preferredLocation.trim().take(100),
+                "culinaryPreferences" to culinaryPreferences.trim().take(300),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.document(path).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes the signed-in user's private cloud profile + favorites subcollection and removes
+     * their Firebase Auth account (Google Play Account Deletion policy).
+     * Never fakes success when Firebase requires recent re-authentication.
+     */
+    suspend fun deleteCloudAccount(): Result<Unit> {
+        val user = auth.currentUser ?: return Result.success(Unit)
+        val uid = user.uid
+        val path = "users/$uid"
+        return try {
+            val favsSnap = db.collection("users").document(uid).collection("favorites").get().await()
+            if (!favsSnap.isEmpty) {
+                val batch = db.batch()
+                favsSnap.documents.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            db.document(path).delete().await()
+            user.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: FirebaseAuthRecentLoginRequiredException) {
+            Result.failure(
+                IllegalStateException("For your security, please sign out, sign in with Google again, and retry account deletion.")
+            )
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeSubscriptionConfigs(): Flow<List<SubscriptionConfigEntity>> = flow {
+        val path = "subscription_configs"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CloudSubscriptionConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { it.toEntity() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun upsertSubscriptionConfig(config: SubscriptionConfigEntity): Result<Unit> {
+        val cleanKey = config.planKey.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").take(40)
+        val path = "subscription_configs/$cleanKey"
+        return try {
+            requireUserId()
+            val payload = mapOf<String, Any>(
+                "planKey" to cleanKey,
+                "displayName" to config.displayName.trim().take(80),
+                "monthlyPriceKz" to config.monthlyPriceKz.coerceIn(0, 10_000_000),
+                "freeTrialDays" to config.freeTrialDays.coerceIn(0, 365),
+                "summary" to config.summary.trim().take(300),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.document(path).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
     }
 }

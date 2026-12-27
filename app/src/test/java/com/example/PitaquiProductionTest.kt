@@ -11,6 +11,7 @@ import com.example.data.model.FulfillmentType
 import com.example.data.model.OrderStatus
 import com.example.data.model.PaymentMethod
 import com.example.data.model.PaymentStatus
+import com.example.data.model.PayoutMethod
 import com.example.data.model.StorefrontTheme
 import com.example.data.model.computeOrderTotals
 import com.example.data.model.estimateEtaMinutes
@@ -136,8 +137,9 @@ class PitaquiProductionTest {
         assertTrue(estimateEtaMinutes(4.2, 20) in 25..40)
         assertEquals(StorefrontTheme.LUXURY_DARK, StorefrontTheme.fromRaw("luxury_dark"))
         assertEquals(StorefrontTheme.CLASSIC, StorefrontTheme.fromRaw("INVALID_THEME"))
-        assertEquals(listOf(PaymentMethod.MPESA, PaymentMethod.CASH), PaymentMethod.parseCsv("MULTICAIXA_EXPRESS, CASH"))
+        assertEquals(listOf(PaymentMethod.MULTICAIXA_EXPRESS, PaymentMethod.CASH), PaymentMethod.parseCsv("MULTICAIXA_EXPRESS, CASH"))
         assertEquals(listOf(PaymentMethod.PAYFAST, PaymentMethod.EMOLA), PaymentMethod.parseCsv("PAYFAST, EMOLA"))
+        assertEquals(PayoutMethod.MULTICAIXA_EXPRESS, PayoutMethod.fromRaw("MULTICAIXA_EXPRESS"))
 
         val order = FoodOrder(
             id = "o1",

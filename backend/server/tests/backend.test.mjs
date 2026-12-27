@@ -377,4 +377,74 @@ describe("PITAQUI backend security & flows", () => {
     });
     assert.equal(res.status, 200);
   });
+
+  it("uploads and serves valid PNG media while rejecting spoofed SVG/HTML", async () => {
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const okRes = await fetch(`${baseUrl}/v1/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        restaurantId: 42,
+        fileName: "dish.png",
+        mimeType: "image/png",
+        contentBase64: validPng.toString("base64"),
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    const uploaded = await okRes.json();
+    assert.ok(uploaded.mediaId.startsWith("img_"));
+    assert.ok(uploaded.cloudUrl.endsWith(`/v1/media/${uploaded.mediaId}`));
+
+    const getRes = await fetch(`${baseUrl}/v1/media/${uploaded.mediaId}`);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.headers.get("content-type"), "image/png");
+    assert.equal(getRes.headers.get("x-content-type-options"), "nosniff");
+    const servedBytes = Buffer.from(await getRes.arrayBuffer());
+    assert.deepEqual(servedBytes, validPng);
+
+    const fakeSvgRes = await fetch(`${baseUrl}/v1/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        restaurantId: 42,
+        fileName: "evil.png",
+        mimeType: "image/png",
+        contentBase64: Buffer.from("<svg><script>alert(1)</script></svg>").toString("base64"),
+      }),
+    });
+    assert.equal(fakeSvgRes.status, 400);
+
+    const svgMimeRes = await fetch(`${baseUrl}/v1/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        restaurantId: 42,
+        fileName: "evil.svg",
+        mimeType: "image/svg+xml",
+        contentBase64: Buffer.from("<svg/>").toString("base64"),
+      }),
+    });
+    assert.equal(svgMimeRes.status, 400);
+  });
+
+  it("serves Play Store legal Privacy Policy and Account Deletion HTML pages", async () => {
+    const ppRes = await fetch(`${baseUrl}/legal/privacy-policy`);
+    assert.equal(ppRes.status, 200);
+    assert.ok(ppRes.headers.get("content-type").includes("text/html"));
+    const ppHtml = await ppRes.text();
+    assert.ok(ppHtml.includes("POPIA"));
+    assert.ok(ppHtml.includes("Mozambique"));
+    assert.ok(ppHtml.includes("APD"));
+
+    const delRes = await fetch(`${baseUrl}/legal/account-deletion`);
+    assert.equal(delRes.status, 200);
+    assert.ok(delRes.headers.get("content-type").includes("text/html"));
+    const delHtml = await delRes.text();
+    assert.ok(delHtml.includes("Delete"));
+    assert.ok(delHtml.includes("privacy@pitaqui.app"));
+  });
 });
+

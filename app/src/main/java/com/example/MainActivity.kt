@@ -1,9 +1,13 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -161,6 +165,76 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val backendHealth by viewModel.backendHealth.collectAsStateWithLifecycle()
     val backendHealthError by viewModel.backendHealthError.collectAsStateWithLifecycle()
+    val pendingCheckoutUrls by viewModel.pendingCheckoutUrls.collectAsStateWithLifecycle()
+    val customerCloudReservations by viewModel.customerCloudReservations.collectAsStateWithLifecycle()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* handled gracefully by PitaquiNotificationHelper permission check */ }
+
+    LaunchedEffect(isCloudSignedIn) {
+        com.example.util.PitaquiNotificationHelper.ensureChannels(context)
+        if (isCloudSignedIn &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !com.example.util.PitaquiNotificationHelper.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Track real-time Firestore order & reservation transitions to emit Android notifications
+    var seenOrderStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var ordersInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(customerOrders) {
+        if (!ordersInitialized) {
+            if (customerOrders.isNotEmpty()) {
+                seenOrderStatuses = customerOrders.associate { it.id to "${it.orderStatus.name}|${it.paymentStatus.name}" }
+                ordersInitialized = true
+            }
+            return@LaunchedEffect
+        }
+        val next = mutableMapOf<String, String>()
+        customerOrders.forEach { ord ->
+            val key = "${ord.orderStatus.name}|${ord.paymentStatus.name}"
+            next[ord.id] = key
+            val prev = seenOrderStatuses[ord.id]
+            if (prev != null && prev != key) {
+                com.example.util.PitaquiNotificationHelper.notifyOrderUpdate(
+                    context = context,
+                    orderId = ord.id,
+                    title = "${ord.orderCode} • ${ord.restaurantName}",
+                    message = "Status: ${ord.orderStatus.label} • Payment: ${ord.paymentStatus.label}"
+                )
+            }
+        }
+        seenOrderStatuses = next
+    }
+
+    var seenReservationStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var reservationsInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(customerCloudReservations) {
+        if (!reservationsInitialized) {
+            if (customerCloudReservations.isNotEmpty()) {
+                seenReservationStatuses = customerCloudReservations.associate { it.id to it.status }
+                reservationsInitialized = true
+            }
+            return@LaunchedEffect
+        }
+        val next = mutableMapOf<String, String>()
+        customerCloudReservations.forEach { res ->
+            next[res.id] = res.status
+            val prev = seenReservationStatuses[res.id]
+            if (prev != null && prev != res.status) {
+                com.example.util.PitaquiNotificationHelper.notifyReservationUpdate(
+                    context = context,
+                    reservationId = res.id,
+                    title = "${res.code} • ${res.restaurantName}",
+                    message = "Reservation status updated to ${res.status}."
+                )
+            }
+        }
+        seenReservationStatuses = next
+    }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener {
@@ -837,6 +911,7 @@ fun PitaquiApp(viewModel: PitaquiViewModel = viewModel()) {
                         }.collectAsStateWithLifecycle(initialValue = customerOrders.find { it.id == orderId })
                         OrderTrackingScreen(
                             order = liveOrder,
+                            checkoutUrl = pendingCheckoutUrls[orderId],
                             onBack = { navController.popBackStack() },
                             onSubmitPaymentReference = { id, ref -> viewModel.submitPaymentReference(id, ref) },
                             onCancelOrder = { id -> viewModel.cancelOrder(id) }

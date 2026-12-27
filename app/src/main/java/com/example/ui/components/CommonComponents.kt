@@ -42,12 +42,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.DailyDishAvailability
 import com.example.data.model.MenuItemEntity
@@ -68,6 +71,41 @@ fun resolveFoodDrawable(imageKey: String): Int = when (imageKey) {
     "marisco" -> R.drawable.img_dish_marisco
     "churrasco" -> R.drawable.img_churrasco_lounge
     else -> R.drawable.img_hero_luanda_dining
+}
+
+/**
+ * Loads cloud-hosted dish/storefront photos (https:// or http://) via Coil with caching,
+ * falling back seamlessly to bundled drawables for legacy keys or offline display.
+ */
+@Composable
+fun PitaquiFoodImage(
+    imageKey: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val fallback = resolveFoodDrawable(imageKey)
+    if (imageKey.startsWith("https://") || imageKey.startsWith("http://")) {
+        val context = LocalContext.current
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(imageKey)
+                .crossfade(true)
+                .build(),
+            placeholder = painterResource(fallback),
+            error = painterResource(fallback),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    } else {
+        Image(
+            painter = painterResource(id = fallback),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -200,8 +238,8 @@ fun RestaurantCard(
                     .fillMaxWidth()
                     .height(168.dp)
             ) {
-                Image(
-                    painter = painterResource(id = resolveFoodDrawable(restaurant.imageKey)),
+                PitaquiFoodImage(
+                    imageKey = restaurant.imageKey,
                     contentDescription = restaurant.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -444,8 +482,8 @@ fun DailyDishHorizontalCard(
                     .fillMaxWidth()
                     .height(126.dp)
             ) {
-                Image(
-                    painter = painterResource(resolveFoodDrawable(dish.imageKey)),
+                PitaquiFoodImage(
+                    imageKey = dish.imageKey,
                     contentDescription = dish.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

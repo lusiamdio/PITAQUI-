@@ -80,12 +80,15 @@ import com.example.ui.components.formatKz
 import com.example.ui.components.localizeFulfillment
 import com.example.ui.components.localizeOrderStatus
 import com.example.ui.layout.LocalWindowSizeClass
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import com.example.location.openExternalUrl
 import com.example.ui.theme.LocalPitaquiColors
 import com.example.util.tr
 
 @Composable
 fun OrderTrackingScreen(
     order: FoodOrder?,
+    checkoutUrl: String? = null,
     onBack: () -> Unit,
     onSubmitPaymentReference: (orderId: String, reference: String) -> Unit,
     onCancelOrder: (orderId: String) -> Unit
@@ -305,6 +308,34 @@ fun OrderTrackingScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = extra.mutedText
                         )
+                    }
+
+                    if (!checkoutUrl.isNullOrBlank() &&
+                        checkoutUrl.startsWith("https://") &&
+                        order.paymentStatus in setOf(PaymentStatus.PENDING, PaymentStatus.AWAITING_CONFIRMATION) &&
+                        order.orderStatus != OrderStatus.CANCELLED
+                    ) {
+                        Button(
+                            onClick = { openExternalUrl(context, checkoutUrl) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("tracking_complete_payment_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                tr("Complete Payment Now", "Concluir Pagamento Agora", "Finaliser le paiement"),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
 
                     if (order.paymentStatus == PaymentStatus.PENDING &&

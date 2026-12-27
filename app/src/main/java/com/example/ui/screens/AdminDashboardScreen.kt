@@ -496,6 +496,7 @@ fun AdminDashboardScreen(
                                         tr("Ozow EFT (ZA)", "Ozow EFT (ZA)", "Ozow EFT (ZA)") to backendHealth.ozowConfigured,
                                         tr("M-Pesa (MZ)", "M-Pesa (MZ)", "M-Pesa (MZ)") to backendHealth.mpesaConfigured,
                                         tr("e-Mola (MZ)", "e-Mola (MZ)", "e-Mola (MZ)") to backendHealth.emolaConfigured,
+                                        tr("Multicaixa Express (AO)", "Multicaixa Express (AO)", "Multicaixa Express (AO)") to backendHealth.multicaixaConfigured,
                                         tr("Compliance Storage", "Armazenamento Docs", "Stockage conformité") to backendHealth.storageReady
                                     )
                                     checks.forEach { (label, active) ->
@@ -532,9 +533,9 @@ fun AdminDashboardScreen(
                                 Text(tr("Supported Payment Rails", "Meios de Pagamento Suportados", "Moyens de paiement pris en charge"), style = MaterialTheme.typography.titleSmall, color = extra.info)
                                 Text(
                                     tr(
-                                        "• South Africa (ZAR): PayFast, Ozow Instant EFT, SnapScan, Card\n• Mozambique (MZN): Vodacom M-Pesa, Movitel e-Mola, Ponto24, NIB transfer\n• Corporate B2B invoicing\n• Cash on delivery / pickup",
-                                        "• África do Sul (ZAR): PayFast, Ozow EFT, SnapScan, Cartão\n• Moçambique (MZN): M-Pesa, e-Mola, Ponto24, NIB\n• Facturação corporativa (B2B)\n• Pagamento na entrega / levantamento",
-                                        "• Afrique du Sud (ZAR) : PayFast, Ozow EFT, SnapScan, Carte\n• Mozambique (MZN) : M-Pesa, e-Mola, Ponto24, NIB\n• Facturation entreprise (B2B)\n• Paiement à la livraison"
+                                        "• South Africa (ZAR): PayFast, Ozow Instant EFT, SnapScan, Card\n• Mozambique (MZN): Vodacom M-Pesa, Movitel e-Mola, Ponto24, NIB transfer\n• Angola (AOA): Multicaixa Express, IBAN (AO06)\n• Corporate B2B invoicing\n• Cash on delivery / pickup",
+                                        "• África do Sul (ZAR): PayFast, Ozow EFT, SnapScan, Cartão\n• Moçambique (MZN): M-Pesa, e-Mola, Ponto24, NIB\n• Angola (AOA): Multicaixa Express, IBAN (AO06)\n• Facturação corporativa (B2B)\n• Pagamento na entrega / levantamento",
+                                        "• Afrique du Sud (ZAR) : PayFast, Ozow EFT, SnapScan, Carte\n• Mozambique (MZN) : M-Pesa, e-Mola, Ponto24, NIB\n• Angola (AOA) : Multicaixa Express, IBAN (AO06)\n• Facturation entreprise (B2B)\n• Paiement à la livraison"
                                     ),
                                     style = MaterialTheme.typography.bodySmall
                                 )

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,9 +19,10 @@ import {
   verifyHmacWebhookSignature,
   verifyStripeWebhookSignature,
 } from "./security.mjs";
-import { ComplianceDocumentStore, MAX_COMPLIANCE_DOC_BYTES } from "./storage.mjs";
+import { ComplianceDocumentStore, MAX_COMPLIANCE_DOC_BYTES, MAX_MEDIA_BYTES } from "./storage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const LEGAL_DIR = path.resolve(__dirname, "..", "legal");
 const MAX_JSON_BYTES = 1024 * 1024; // 1 MB
 
 function readRawBody(req, maxBytes) {
@@ -166,6 +168,25 @@ export function createPitaquiServer(options = {}) {
           },
           corsOrigin
         );
+        return;
+      }
+
+      // 1b. Hosted Play Store Legal Pages (Privacy Policy & Account Deletion)
+      if (method === "GET" && (url.pathname === "/legal/privacy-policy" || url.pathname === "/legal/account-deletion")) {
+        const fileName = url.pathname === "/legal/privacy-policy" ? "privacy-policy.html" : "account-deletion.html";
+        const htmlPath = path.join(LEGAL_DIR, fileName);
+        if (!fs.existsSync(htmlPath)) {
+          sendJson(res, 404, { error: "Legal page not found" }, corsOrigin);
+          return;
+        }
+        const html = fs.readFileSync(htmlPath);
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Length": html.length,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=3600",
+        });
+        res.end(html);
         return;
       }
 
@@ -513,13 +534,48 @@ export function createPitaquiServer(options = {}) {
           restaurantId,
           restaurantOwnerUid,
           totalKz: amountKz,
-          currency: "MZN",
-          paymentMethod: "MPESA",
+          currency: "AOA",
+          paymentMethod: "MULTICAIXA_EXPRESS",
           paymentStatus: initiated.status,
           paymentReference: initiated.paymentReference,
           providerPaymentId: initiated.paymentReference,
         });
         sendJson(res, 201, initiated, corsOrigin);
+        return;
+      }
+
+      // 5b. Upload public dish/storefront photo (JPEG/PNG/WEBP, authenticated)
+      if (method === "POST" && url.pathname === "/v1/media/upload") {
+        const caller = await requireAuth(req);
+        const body = JSON.parse((await readRawBody(req, Math.ceil(MAX_MEDIA_BYTES * 1.4))).toString("utf8"));
+        const bytes = Buffer.from(String(body.contentBase64 || ""), "base64");
+        const saved = docStore.saveMedia({
+          ownerUid: caller.uid,
+          restaurantId: body.restaurantId,
+          fileName: body.fileName,
+          mimeType: body.mimeType,
+          bytes,
+        });
+        sendJson(res, 201, saved, corsOrigin);
+        return;
+      }
+
+      // 5c. Serve public dish/storefront photo
+      const mediaMatch = url.pathname.match(/^\/v1\/media\/([a-zA-Z0-9_-]+)$/);
+      if (method === "GET" && mediaMatch) {
+        const found = docStore.getMedia(mediaMatch[1]);
+        if (!found) {
+          sendJson(res, 404, { error: "Media asset not found" }, corsOrigin);
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": found.record.mimeType,
+          "Content-Length": found.bytes.length,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=31536000, immutable",
+          ...(corsOrigin ? { "Access-Control-Allow-Origin": corsOrigin, Vary: "Origin" } : {}),
+        });
+        res.end(found.bytes);
         return;
       }
 

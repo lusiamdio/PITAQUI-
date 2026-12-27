@@ -167,8 +167,8 @@ fun StorefrontHeroBanner(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
-            Image(
-                painter = painterResource(resolveFoodDrawable(restaurant.imageKey)),
+            PitaquiFoodImage(
+                imageKey = restaurant.imageKey,
                 contentDescription = restaurant.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
